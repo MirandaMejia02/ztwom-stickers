@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exportar stickers de TikTok</title>
+  <link rel="stylesheet" href="exportar.css">
+  <script type="module" src="exportar.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="marca">ZtwoM</span>
+      <h1>Exportar stickers</h1>
+      <p id="chat">TikTok Web</p>
+    </header>
+    <section aria-label="Acciones">
+      <button id="buscar" type="button">Buscar stickers</button>
+      <button id="todos" type="button" disabled>Seleccionar todos</button>
+      <button id="ninguno" type="button" disabled>Quitar selección</button>
+      <button id="exportar" type="button" class="principal" disabled>Descargar selección</button>
+    </section>
+    <p id="estado" role="status" aria-live="polite">Buscando stickers en el chat abierto…</p>
+    <p id="destino" hidden></p>
+    <div id="stickers" aria-label="Stickers encontrados"></div>
+  </main>
+</body>
+</html>

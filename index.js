@@ -1,0 +1,117 @@
+import baileys, {
+    Browsers,
+    DisconnectReason,
+} from '@whiskeysockets/baileys';
+import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+import pino from 'pino';
+import qrcode from 'qrcode-terminal';
+import { crearProcesador } from './bot.js';
+import { cargarGrupos } from './grupos.js';
+import { cargarSesion } from './sesion.js';
+
+const admin = process.env.WA_ADMIN_NUMBER?.trim().replace(/^\+/, '');
+if (!admin || !/^[1-9]\d{6,14}$/.test(admin)) {
+    console.error('Configura WA_ADMIN_NUMBER en .env con código de país y número.');
+    process.exit(1);
+}
+
+const adminJid = `${admin}@s.whatsapp.net`;
+const gruposPath = fileURLToPath(new URL('./grupos.json', import.meta.url));
+const { chats, sinAuto } = cargarGrupos(gruposPath);
+const sesionPath = fileURLToPath(new URL('./sesion_bot', import.meta.url));
+const logger = pino({ level: 'silent' });
+const vincularConCodigo = process.argv.includes('--codigo');
+let telefonoBot;
+
+async function iniciarBot() {
+    const { state, saveCreds } = await cargarSesion(sesionPath);
+    const solicitarCodigo = vincularConCodigo && !state.creds.me;
+    if (solicitarCodigo && !telefonoBot) {
+        const terminal = createInterface({ input: process.stdin, output: process.stdout });
+        try {
+            const numero = await terminal.question('Número de la cuenta del bot, incluido el código de país: ');
+            telefonoBot = numero.trim().replace(/^\+/, '').replace(/[\s()-]/g, '');
+            if (!/^[1-9]\d{6,14}$/.test(telefonoBot)) {
+                throw new Error('Ingresá el número de WhatsApp con el código de país.');
+            }
+        } finally {
+            terminal.close();
+        }
+    }
+
+    const sock = baileys({
+        auth: state,
+        logger,
+        browser: Browsers.windows('Google Chrome'),
+        syncFullHistory: false,
+    });
+    const procesar = crearProcesador(sock, { adminJid, chats, gruposPath, sinAuto });
+
+    let codigoSolicitado = false;
+    let guardado = Promise.resolve();
+    sock.ev.on('creds.update', () => {
+        guardado = guardado.then(saveCreds).catch(error => {
+            console.error('Error al guardar la sesión de WhatsApp:', error.code ?? 'error de escritura');
+        });
+    });
+    sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, isNewLogin }) => {
+        if (qr && solicitarCodigo && !codigoSolicitado) {
+            codigoSolicitado = true;
+            try {
+                const codigo = await sock.requestPairingCode(telefonoBot);
+                console.log(`Código de vinculación: ${codigo.slice(0, 4)}-${codigo.slice(4)}`);
+                console.log('En WhatsApp: Dispositivos vinculados → Vincular con el número de teléfono.');
+            } catch (error) {
+                const estado = error?.output?.statusCode;
+                console.error(`No se pudo solicitar el código${estado ? ` (${estado})` : ''}.`);
+                sock.end();
+            }
+        } else if (qr && !solicitarCodigo) {
+            if (process.stdout.isTTY) console.clear();
+            console.log('Escaneá este QR vigente desde WhatsApp → Dispositivos vinculados.');
+            qrcode.generate(qr, { small: true });
+        }
+        if (isNewLogin) console.log('WhatsApp aceptó la vinculación. Abriendo la sesión…');
+        if (connection === 'open') console.log('Bot conectado.');
+        if (connection !== 'close') return;
+
+        await guardado;
+        const estado = lastDisconnect?.error?.output?.statusCode;
+        if (estado !== DisconnectReason.restartRequired) {
+            console.log(`WhatsApp cerró la conexión${estado ? ` (${estado})` : ''}.`);
+        }
+        if (estado === DisconnectReason.loggedOut || estado === DisconnectReason.connectionReplaced) return;
+        if (solicitarCodigo && !state.creds.account && estado !== DisconnectReason.restartRequired) {
+            console.log('Volvé a ejecutar el bot para pedir un código nuevo.');
+            return;
+        }
+        setTimeout(conectar, 3000);
+    });
+    async function responderMensajes(messages) {
+        for (const msg of messages) {
+            try {
+                await procesar(msg);
+            } catch (error) {
+                console.error('Error al responder en WhatsApp:', error.message);
+            }
+        }
+    }
+    sock.ev.on('messages.upsert', async ({ type, messages }) => {
+        if (type === 'notify') await responderMensajes(messages);
+    });
+    sock.ev.on('messages.update', async cambios => {
+        await responderMensajes(cambios
+            .filter(({ update }) => update.message?.editedMessage?.message)
+            .map(({ key, update }) => ({ key, message: update.message })));
+    });
+}
+
+function conectar() {
+    iniciarBot().catch(error => {
+        console.error('Error al iniciar el bot:', error.message);
+        process.exitCode = 1;
+    });
+}
+
+conectar();

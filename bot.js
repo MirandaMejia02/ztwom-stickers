@@ -1,0 +1,336 @@
+import * as baileys from '@whiskeysockets/baileys';
+import { mkdtemp, rm, stat, statfs } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { enviarStickerConSonido } from './envio-sticker.js';
+import { guardarGrupos } from './grupos.js';
+import { AVISO_VIDEO_PESADO, convertirVideo, ErrorDeVideo, guardarVideo, MAX_VIDEO_BYTES, prepararVideoParaWhatsApp } from './media.js';
+import { ayudaOpciones, COMANDO_CON_SONIDO, COMANDO_MUDO, esModoAvanzado, leerOpciones } from './opciones-sticker.js';
+import { descargarEnlaceVideo, enlaceInstagram, enlaceTikTok, enlaceX } from './descargas.js';
+import { AVISO_ZIP_GRANDE, AYUDA_IMPORTAR, COMANDO_IMPORTAR, MAX_ZIP_STICKERS, prepararLoteStickers } from './lotes-stickers.js';
+
+const VIGENCIA_ENLACE_MS = 15 * 60 * 1000;
+const MAX_ENLACES_RECIENTES = 200;
+const COMANDO_DESCARGAR = '/descargar';
+const COMANDOS = new Set([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_DESCARGAR]);
+const AYUDA_DESCARGA = 'Pegá un enlace público de TikTok, X o Instagram junto a /descargar o respondé al enlace con ese comando. Usá /descargar original para recibir el MP4 como archivo.';
+const NOMBRES_DESCARGA_DIRECTA = new Map([['x.com', 'X.mp4'], ['www.instagram.com', 'Instagram.mp4']]);
+let descargaOriginalEnCurso = false;
+
+function contenidoVisible(message) {
+    const contenido = message?.ephemeralMessage?.message ?? message;
+    return contenido?.documentWithCaptionMessage?.message ?? contenido;
+}
+
+function ayudaGrupo(automatico) {
+    return [
+        '*Comandos del bot*',
+        '',
+        '/sticker — sticker animado mudo.',
+        '/stickersonido — sticker animado con audio.',
+        'Usá calidad, máxima, loop o repetir para cambiar el resultado.',
+        'Para recortar, elegí el inicio y el fin en formato minutos:segundos. Por ejemplo, /stickersonido 0:04-0:11 toma del segundo 4 al 11.',
+        '',
+        '/descargar — video completo de TikTok, X o Instagram.',
+        '/descargar original — MP4 como documento para guardar el archivo.',
+        '/importarstickers — respondé al ZIP del exportador para recibir hasta 30 stickers.',
+        '',
+        'Respondé al video o al enlace con el comando. También podés pegar el enlace y escribir el comando en la línea de abajo.',
+        automatico ? 'Un enlace de TikTok solo genera un sticker con audio en este grupo.'
+            : 'En este grupo, los enlaces de TikTok esperan un comando.',
+    ].join('\n');
+}
+
+function enlaceMultimedia(texto) {
+    return enlaceTikTok(texto) ?? enlaceX(texto) ?? enlaceInstagram(texto);
+}
+
+function leerSolicitud(texto) {
+    const [primera, ...resto] = texto.trim().split(/\s+/);
+    const enlacePrimero = enlaceMultimedia(primera);
+    if (enlacePrimero && resto.length === 0) return { enlace: enlacePrimero };
+    const comando = (enlacePrimero ? resto.shift() : primera).toLowerCase();
+    if (!COMANDOS.has(comando)) return {};
+    if (enlacePrimero) return { comando, argumentos: resto, enlace: enlacePrimero };
+
+    const enlaceInicio = enlaceMultimedia(resto[0]);
+    if (enlaceInicio) return { comando, argumentos: resto.slice(1), enlace: enlaceInicio };
+    const enlaceFinal = enlaceMultimedia(resto.at(-1));
+    return { comando, argumentos: enlaceFinal ? resto.slice(0, -1) : resto, enlace: enlaceFinal };
+}
+
+async function reaccionar(sock, key, text) {
+    try {
+        await sock.sendMessage(key.remoteJid, { react: { text, key } });
+    } catch (error) {
+        sock.logger.warn({ err: error }, 'No se pudo actualizar la reacción al comando.');
+    }
+}
+
+async function esCuenta(sock, key, cuentaJid) {
+    if (key.fromMe) return baileys.jidNormalizedUser(sock.user?.id) === cuentaJid;
+
+    const remitente = key.participant ?? key.remoteJid;
+    const alterno = key.participant ? key.participantAlt : key.remoteJidAlt;
+    if ([remitente, alterno].some(jid => baileys.jidNormalizedUser(jid) === cuentaJid)) {
+        return true;
+    }
+    if (!baileys.isLidUser(remitente)) return false;
+
+    const numero = await sock.signalRepository.lidMapping.getPNForLID(remitente);
+    return baileys.jidNormalizedUser(numero) === cuentaJid;
+}
+
+async function descargarVideo(msg, archivo) {
+    if (Number(msg.message.videoMessage.fileLength) > MAX_VIDEO_BYTES) {
+        throw new ErrorDeVideo(AVISO_VIDEO_PESADO);
+    }
+
+    const signal = AbortSignal.timeout(30_000);
+    const descarga = await baileys.downloadMediaMessage(msg, 'stream', { options: { signal } });
+    await guardarVideo(descarga, archivo, signal);
+}
+
+async function descargarZipStickers(msg, archivo) {
+    if (Number(msg.message.documentMessage.fileLength) > MAX_ZIP_STICKERS) {
+        throw new ErrorDeVideo(AVISO_ZIP_GRANDE);
+    }
+    const signal = AbortSignal.timeout(30_000);
+    const descarga = await baileys.downloadMediaMessage(msg, 'stream', { options: { signal } });
+    await guardarVideo(descarga, archivo, signal, { maxBytes: MAX_ZIP_STICKERS, aviso: AVISO_ZIP_GRANDE });
+}
+
+export function crearProcesador(sock, {
+    adminJid, chats, gruposPath, sinAuto = new Set(), descargar = descargarVideo, descargarEnlace = descargarEnlaceVideo,
+    descargarZip = descargarZipStickers,
+}) {
+    const enlacesRecientes = new Map();
+    let loteEnCurso = false;
+
+    async function importarLote(msg, documento, claveDocumento) {
+        const { key } = msg;
+        const chatId = key.remoteJid;
+        const responder = text => sock.sendMessage(chatId, { text }, { quoted: msg });
+        const esZip = /\.zip$/i.test(documento?.fileName ?? '') ||
+            ['application/zip', 'application/x-zip-compressed'].includes(documento?.mimetype);
+        if (!esZip || !claveDocumento?.id) {
+            await responder(AYUDA_IMPORTAR);
+            return false;
+        }
+        if (loteEnCurso) {
+            await responder('Estoy importando otro lote. Probá cuando termine.');
+            return false;
+        }
+
+        loteEnCurso = true;
+        let temporal;
+        let enviados = 0;
+        try {
+            await reaccionar(sock, key, '⌛️');
+            temporal = await mkdtemp(join(tmpdir(), 'bot-stickers-'));
+            const archivo = join(temporal, 'lote.zip');
+            await descargarZip({ key: claveDocumento, message: { documentMessage: documento } }, archivo);
+            const { stickers, duplicados, omitidos } = await prepararLoteStickers(archivo, temporal);
+            for (const { webpBuffer, isAnimated } of stickers) {
+                await sock.sendMessage(chatId, { sticker: webpBuffer, isAnimated }, { quoted: msg });
+                enviados++;
+            }
+            const detalles = [duplicados && `${duplicados} duplicados`, omitidos && `${omitidos} incompatibles`].filter(Boolean);
+            await responder(`Envié ${enviados} ${enviados === 1 ? 'sticker' : 'stickers'}.` +
+                (detalles.length ? ` Omití ${detalles.join(' y ')}.` : ''));
+            await reaccionar(sock, key, '✅');
+            return true;
+        } catch (error) {
+            if (!(error instanceof ErrorDeVideo)) sock.logger.warn({ err: error }, 'No se pudo importar el lote.');
+            await reaccionar(sock, key, '');
+            await responder(enviados ? `El envío se interrumpió después de entregar ${enviados} stickers.` :
+                error instanceof ErrorDeVideo ? error.message : 'No pude descargar o enviar el lote. Volvé a intentarlo.');
+            return false;
+        } finally {
+            try {
+                if (temporal) await rm(temporal, { recursive: true, force: true, maxRetries: 3 });
+            } finally {
+                loteEnCurso = false;
+            }
+        }
+    }
+
+    async function procesarComando(msg) {
+        const { key } = msg;
+        const chatId = key?.remoteJid;
+        const esGrupo = baileys.isJidGroup(chatId);
+
+        const editada = Boolean(msg.message?.editedMessage);
+        const contenido = contenidoVisible(editada ? msg.message.editedMessage.message : msg.message);
+        const mensajeConComando = contenido?.extendedTextMessage ?? contenido?.videoMessage ??
+            contenido?.imageMessage ?? contenido?.documentMessage;
+        const texto = contenido?.conversation ?? mensajeConComando?.text ?? mensajeConComando?.caption ?? '';
+        const [primeraPalabra, ...argumentos] = texto.trim().split(/\s+/);
+        const comando = primeraPalabra.toLowerCase();
+        if (!editada && comando === COMANDO_IMPORTAR) {
+            const privado = baileys.isPnUser(chatId) || baileys.isLidUser(chatId);
+            if (!esGrupo && !privado) return;
+            if ((esGrupo && !chats.has(chatId)) || ((!esGrupo || key.fromMe) && !await esCuenta(sock, key, adminJid))) return;
+            const contexto = mensajeConComando?.contextInfo;
+            const documento = contenido?.documentMessage ?? contenidoVisible(contexto?.quotedMessage)?.documentMessage;
+            const clave = contenido?.documentMessage ? key : {
+                remoteJid: chatId, id: contexto?.stanzaId, participant: contexto?.participant,
+            };
+            return importarLote(msg, argumentos.length ? undefined : documento, clave);
+        }
+        if (!esGrupo) return;
+        if (!editada && argumentos.length === 0 && (comando === '/activar' || comando === '/desactivar')) {
+            if (!await esCuenta(sock, key, adminJid)) return;
+
+            const nuevosChats = new Set(chats);
+            if (comando === '/activar') nuevosChats.add(chatId);
+            else nuevosChats.delete(chatId);
+            guardarGrupos(gruposPath, nuevosChats, sinAuto);
+            if (comando === '/activar') chats.add(chatId);
+            else chats.delete(chatId);
+            const texto = comando === '/activar'
+                ? 'Bot activado. Escribí /ayuda para ver los comandos.'
+                : 'Bot desactivado para este grupo.';
+            await sock.sendMessage(chatId, { text: texto }, { quoted: msg });
+            return;
+        }
+
+        if (!editada && comando === '/auto') {
+            if (!await esCuenta(sock, key, adminJid)) return;
+            const estado = argumentos[0]?.toLowerCase();
+            const cambio = argumentos.length === 1 && (estado === 'on' || estado === 'off');
+            const apagar = estado === 'off';
+            if (cambio && apagar !== sinAuto.has(chatId)) {
+                const nuevosSinAuto = new Set(sinAuto);
+                if (apagar) nuevosSinAuto.add(chatId);
+                else nuevosSinAuto.delete(chatId);
+                guardarGrupos(gruposPath, chats, nuevosSinAuto);
+                if (apagar) sinAuto.add(chatId);
+                else sinAuto.delete(chatId);
+            }
+            const estadoActual = sinAuto.has(chatId)
+                ? 'Modo automático apagado en este grupo. Los enlaces de TikTok esperan un comando.'
+                : 'Modo automático encendido en este grupo. Un enlace de TikTok solo pide un sticker con audio.';
+            const text = cambio ? estadoActual : `${estadoActual} Usá /auto on o /auto off para cambiarlo.`;
+            await sock.sendMessage(chatId, { text }, { quoted: msg });
+            return;
+        }
+
+        if (!chats.has(chatId)) return;
+        if (!editada && comando === '/ayuda' && argumentos.length === 0) {
+            await sock.sendMessage(chatId, { text: ayudaGrupo(!sinAuto.has(chatId)) }, { quoted: msg });
+            return;
+        }
+        const solicitud = leerSolicitud(texto);
+        if (!solicitud.argumentos && (!solicitud.enlace || editada || mensajeConComando?.caption)) return;
+        const comandoPedido = solicitud.comando ?? COMANDO_CON_SONIDO;
+        const descargaDirecta = comandoPedido === COMANDO_DESCARGAR;
+        const sinSonido = comandoPedido === COMANDO_MUDO;
+        const opcionesPedidas = solicitud.argumentos ?? [];
+        const descargaOriginal = descargaDirecta && opcionesPedidas.length === 1 &&
+            opcionesPedidas[0].toLowerCase() === 'original';
+        const avanzado = !descargaDirecta && esModoAvanzado(opcionesPedidas[0]);
+        if (avanzado && opcionesPedidas.length === 1) return;
+        if (key.fromMe && !await esCuenta(sock, key, adminJid)) return;
+
+        const solicitudWhatsApp = editada ? { ...msg, message: contenido } : msg;
+        const contexto = mensajeConComando?.contextInfo;
+        const citado = contenidoVisible(contexto?.quotedMessage);
+        const video = descargaDirecta ? undefined : (contenido?.videoMessage ?? citado?.videoMessage);
+        const enlaceCitado = leerSolicitud(citado?.conversation ?? citado?.extendedTextMessage?.text ?? '').enlace;
+        const remitente = baileys.jidNormalizedUser(key.fromMe ? sock.user?.id : key.participantAlt ?? key.participant);
+        const claveReciente = remitente && JSON.stringify([chatId, remitente]);
+        const reciente = enlacesRecientes.get(claveReciente);
+        const momento = Date.now();
+        const puedeUsarReciente = !contexto?.quotedMessage && !contexto?.stanzaId &&
+            reciente && reciente.vence > momento && (!editada || reciente.id === key.id);
+        const enlace = solicitud.enlace || enlaceCitado || (puedeUsarReciente && reciente.enlace);
+        const nombreDescargaDirecta = NOMBRES_DESCARGA_DIRECTA.get(enlace?.hostname);
+        if ((!video && !enlace) || video?.viewOnce || key.isViewOnce) {
+            const text = descargaDirecta ? AYUDA_DESCARGA
+                : `Por favor, respondé al video que querés convertir con ${comandoPedido}, o enviá el video con ese comando en el pie. También podés pegar un enlace público de TikTok.`;
+            await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
+            return;
+        }
+
+        const ajustes = descargaDirecta ? undefined : leerOpciones(opcionesPedidas);
+        if (descargaDirecta ? opcionesPedidas.length > 0 && !descargaOriginal : !ajustes) {
+            const text = descargaDirecta ? AYUDA_DESCARGA : ayudaOpciones(avanzado, comandoPedido);
+            await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
+            return;
+        }
+        if (!video && solicitud.enlace && claveReciente) {
+            enlacesRecientes.delete(claveReciente);
+            enlacesRecientes.set(claveReciente, { id: key.id, enlace: solicitud.enlace, vence: momento + VIGENCIA_ENLACE_MS });
+            if (enlacesRecientes.size > MAX_ENLACES_RECIENTES) enlacesRecientes.delete(enlacesRecientes.keys().next().value);
+        }
+        if (!solicitud.comando && (nombreDescargaDirecta || sinAuto.has(chatId))) return;
+        if (nombreDescargaDirecta && !descargaDirecta && !video) {
+            await sock.sendMessage(chatId, { text: AYUDA_DESCARGA }, { quoted: solicitudWhatsApp });
+            return;
+        }
+        if (descargaOriginal) {
+            if (descargaOriginalEnCurso) {
+                await sock.sendMessage(chatId, {
+                    text: 'El bot está procesando otra descarga original. Volvé a intentar cuando termine.',
+                }, { quoted: solicitudWhatsApp });
+                return;
+            }
+            descargaOriginalEnCurso = true;
+        }
+        let temporal;
+        try {
+            await reaccionar(sock, key, '⌛️');
+            temporal = await mkdtemp(join(tmpdir(), 'bot-video-'));
+            const archivo = join(temporal, 'entrada.mp4');
+            if (video) {
+                const videoKey = contenido?.videoMessage ? key : {
+                    remoteJid: chatId,
+                    id: contexto.stanzaId,
+                    participant: contexto.participant,
+                };
+                await descargar({ key: videoKey, message: { videoMessage: video } }, archivo);
+            } else {
+                await descargarEnlace(enlace.href, archivo, { sinSonido, paraEnviar: descargaDirecta, original: descargaOriginal });
+            }
+            if (descargaOriginal) {
+                const [{ size }, { bsize, bavail }] = await Promise.all([stat(archivo), statfs(temporal)]);
+                if (bsize * bavail < size + 32) {
+                    throw new ErrorDeVideo('Falta espacio temporal para cifrar y enviar el video.');
+                }
+                await sock.sendMessage(chatId, {
+                    document: { url: archivo }, fileName: nombreDescargaDirecta ?? 'TikTok.mp4', mimetype: 'video/mp4',
+                }, { quoted: solicitudWhatsApp, mediaUploadTimeoutMs: 120_000 });
+            } else if (descargaDirecta) {
+                const videoWhatsApp = await prepararVideoParaWhatsApp(archivo);
+                await sock.sendMessage(chatId, videoWhatsApp, { quoted: solicitudWhatsApp, mediaUploadTimeoutMs: 45_000 });
+            } else {
+                const medios = await convertirVideo(archivo, temporal, ajustes.inicio, { ...ajustes.opciones, sinSonido });
+                if (sinSonido) {
+                    await sock.sendMessage(chatId, { sticker: medios.webpBuffer, isAnimated: medios.isAnimated }, { quoted: solicitudWhatsApp });
+                } else {
+                    await enviarStickerConSonido(sock, chatId, medios, solicitudWhatsApp);
+                }
+            }
+            await reaccionar(sock, key, '✅');
+            return true;
+        } catch (error) {
+            if (!(error instanceof ErrorDeVideo)) console.error(`Error de ${comandoPedido}:`, error.message);
+            const mensajeError = descargaDirecta
+                ? 'No pude enviar el video. Probá con otro enlace.'
+                : 'No pude generar el sticker. Probá con otro video.';
+            const text = error instanceof ErrorDeVideo ? error.message : mensajeError;
+            await reaccionar(sock, key, '');
+            await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
+            return false;
+        } finally {
+            try {
+                if (temporal) await rm(temporal, { recursive: true, force: true, maxRetries: 3 });
+            } finally {
+                if (descargaOriginal) descargaOriginalEnCurso = false;
+            }
+        }
+    }
+
+    return procesarComando;
+}

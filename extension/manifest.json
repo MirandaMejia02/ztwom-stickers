@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "ZtwoM · Exportar stickers de TikTok",
+  "version": "1.1.0",
+  "description": "Seleccioná y descargá por lote los stickers que aparecen en el chat activo de TikTok Web.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "downloads"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Exportar stickers de TikTok"
+  },
+  "optional_host_permissions": [
+    "https://*.ibyteimg.com/*",
+    "https://*.tiktokcdn.com/*",
+    "https://*.tiktokcdn-us.com/*"
+  ]
+}

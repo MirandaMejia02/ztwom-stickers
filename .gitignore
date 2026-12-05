@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+sesion_bot/
+sesion_bot*/
+grupo*.json
+grupo*.json.tmp
+node_modules/
+.runtime/
+*.log
+*.zip
+*.wastickers
