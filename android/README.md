@@ -2,6 +2,8 @@
 
 Esta versión alfa aloja el bot de WhatsApp en el teléfono que instala la app. La app inicia el motor de ZtwoM y muestra el código de vinculación y el estado de conexión. El motor usa la conexión a internet del teléfono y guarda la sesión y los grupos activados en el almacenamiento privado de la app. Los archivos que genera al convertir stickers van en la caché privada.
 
+Antes de vincular tu cuenta, leé las [normas de uso responsable](../README.md#uso-responsable).
+
 ## Probar en Android
 
 1. Instalá el APK de prueba en un dispositivo de 64 bits. Cuando Android lo pida, autorizá la instalación desde la app con la que abriste el APK.
