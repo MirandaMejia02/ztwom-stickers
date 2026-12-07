@@ -6,10 +6,10 @@ Esta versión alfa aloja el bot de WhatsApp en el teléfono que instala la app. 
 
 1. Instalá el APK de prueba en un dispositivo de 64 bits. Cuando Android lo pida, autorizá la instalación desde la app con la que abriste el APK.
 2. Abrí ZtwoM, ingresá tu número con código de país y tocá **Iniciar bot**. Cuando aparezca el código, ingresalo en **WhatsApp → Dispositivos vinculados → Vincular con el número de teléfono**.
-3. Cuando ZtwoM diga **Conectado**, usá `/activar` en un grupo de prueba. Respondé a un ZIP con `/importarstickers` o a un video adjunto con `/stickersonido`.
+3. Cuando ZtwoM diga **Conectado**, escribí `/activar` desde la cuenta vinculada, en el chat contigo mismo, en un chat de dos personas o en un grupo. Respondé a un ZIP con `/importarstickers` o a un video adjunto con `/stickersonido`. Los participantes de un chat activado pueden usar los comandos y ven el resultado en ese chat.
 4. Probá que responda con la pantalla bloqueada y después de cambiar entre Wi-Fi y datos móviles. Para detenerlo, usá **Detener bot** en la app o en su notificación.
 
-La primera versión del APK procesa videos adjuntos y lotes ZIP. La descarga por enlaces queda pendiente para el APK. Android puede suspender el servicio según el fabricante y su configuración de batería.
+El APK admite dos chats activos en total y procesa un pedido de multimedia a la vez. Usá `/desactivar` en un chat para liberar un cupo. Si ya había más de dos grupos configurados, se atienden los dos primeros en orden de activación. La descarga por enlaces queda pendiente para el APK. Android puede suspender el servicio según el fabricante y su configuración de batería.
 
 ## Compilar el APK de prueba
 
