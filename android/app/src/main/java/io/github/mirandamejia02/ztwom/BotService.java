@@ -30,6 +30,8 @@ public final class BotService extends Service {
     private Process process;
     private volatile boolean stopRequested;
     private Thread worker;
+    private String connectionFailure;
+    private String pairingFailure;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -58,7 +60,7 @@ public final class BotService extends Service {
     }
 
     private void runBot(String number) {
-        String outcome = "WhatsApp cerró la conexión. Tocá Iniciar para reintentar.";
+        String outcome = "El bot se detuvo. Tocá Iniciar para reintentar.";
         try {
             File nativeDir = new File(getApplicationInfo().nativeLibraryDir);
             File node = new File(nativeDir, "libztwom_node.so");
@@ -74,7 +76,8 @@ public final class BotService extends Service {
             File temporary = new File(getCacheDir(), "conversiones");
             Files.createDirectories(temporary.toPath());
 
-            ProcessBuilder command = new ProcessBuilder(node.getPath(), new File(runtime, "index.js").getPath(),
+            // El motor de Termux espera su propio almacén de CA. El APK usa las CA de Node.
+            ProcessBuilder command = new ProcessBuilder(node.getPath(), "--use-bundled-ca", new File(runtime, "index.js").getPath(),
                 "--codigo", "--usar-numero-admin").directory(runtime).redirectErrorStream(true);
             var environment = command.environment();
             environment.put("WA_ADMIN_NUMBER", number);
@@ -98,15 +101,20 @@ public final class BotService extends Service {
                     if (!stopRequested) consume(line);
                 }
             }
-            if (running.waitFor() != 0) {
-                outcome = "El motor se cerró. Verificá la conexión y volvé a iniciar.";
-                android.util.Log.w("ZtwoM", "El motor cerró con código " + running.exitValue());
+            int exitCode = running.waitFor();
+            if (pairingFailure != null) {
+                outcome = pairingFailure;
+            } else if (connectionFailure != null) {
+                outcome = connectionFailure;
+            } else if (exitCode != 0 && !stopRequested) {
+                outcome = "El motor se cerró (" + exitCode + "). Tocá Iniciar para reintentar.";
+                android.util.Log.w("ZtwoM", "El motor cerró con código " + exitCode);
             }
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
         } catch (IOException error) {
             outcome = "No se pudo iniciar el motor en este dispositivo.";
-            android.util.Log.w("ZtwoM", "Error de inicio", error);
+            if (!stopRequested) android.util.Log.w("ZtwoM", "Error del motor", error);
         } finally {
             synchronized (processLock) {
                 if (process != null && process.isAlive()) process.destroy();
@@ -124,15 +132,23 @@ public final class BotService extends Service {
         String prefix = "Código de vinculación: ";
         if (line.startsWith(prefix)) {
             String code = line.substring(prefix.length());
-            if (code.matches("[A-Z0-9]{4}-[A-Z0-9]{4}")) update("Vinculá WhatsApp", code);
+            if (code.matches("[A-Z0-9]{4}-[A-Z0-9]{4}")) {
+                connectionFailure = null;
+                pairingFailure = null;
+                update("Vinculá WhatsApp", code);
+            }
         } else if (line.equals("Bot conectado.")) {
+            connectionFailure = null;
+            pairingFailure = null;
             update("Conectado", "");
         } else if (line.startsWith("WhatsApp aceptó")) {
             update("Abriendo la sesión…", "");
-        } else if (line.startsWith("WhatsApp cerró")) {
-            update("Reconectando…", "");
-        } else if (line.startsWith("No se pudo solicitar el código")) {
-            update("No se pudo pedir el código", "");
+        } else if (line.matches("WhatsApp cerró la conexión( antes de mostrar el código)?( \\(\\d{3}\\))?\\.")) {
+            connectionFailure = line;
+            if (pairingFailure == null) update(line, "");
+        } else if (line.matches("No se pudo solicitar el código de vinculación( \\(\\d{3}\\))?\\.")) {
+            pairingFailure = line;
+            update(line, "");
         }
     }
 
