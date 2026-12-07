@@ -73,6 +73,19 @@ async function reaccionar(sock, key, text) {
     }
 }
 
+function detalleEnvio(error) {
+    const causa = error?.data instanceof Error ? error.data : error?.cause ?? error;
+    const code = causa?.code;
+    if (['ABORT_ERR', 'ETIMEDOUT'].includes(code) || ['Upload timeout', 'Timed Out'].includes(causa?.message)
+        || causa?.output?.statusCode === 408) return 'tiempo agotado';
+    if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ENETUNREACH', 'EHOSTUNREACH'].includes(code)) {
+        return 'conexión al servidor';
+    }
+    if (/^Media upload HTTP [45]\d{2}$/.test(causa?.message ?? '')) return `HTTP ${causa.statusCode}`;
+    if (error?.message === 'Media upload failed on all hosts') return 'servidor multimedia';
+    return 'envío a WhatsApp';
+}
+
 async function esCuenta(sock, key, cuentaJid) {
     if (key.fromMe) return baileys.jidNormalizedUser(sock.user?.id) === cuentaJid;
 
@@ -302,6 +315,7 @@ export function crearProcesador(sock, {
         }
         if (conversionMovil) videoEnCurso = true;
         let temporal;
+        let fallo;
         let fase = 'descarga';
         const mostrarFase = estado => {
             if (conversionMovil) console.log(`Android video: ${estado}`);
@@ -348,10 +362,10 @@ export function crearProcesador(sock, {
                 }
             }
             mostrarFase('listo');
-            await reaccionar(sock, key, '✅');
-            return true;
         } catch (error) {
-            mostrarFase(`error de ${fase}`);
+            const errorEnvioMovil = conversionMovil && fase.startsWith('envio');
+            const detalle = errorEnvioMovil ? detalleEnvio(error) : '';
+            mostrarFase(errorEnvioMovil ? `error de envio (${detalle})` : `error de ${fase}`);
             if (!(error instanceof ErrorDeVideo)) console.error(`Error de ${comandoPedido}:`, error.message);
             const mensajeMovil = {
                 descarga: 'No pude descargar el video adjunto de WhatsApp. Intentá reenviarlo al grupo.',
@@ -362,10 +376,8 @@ export function crearProcesador(sock, {
             const mensajeError = descargaDirecta
                 ? 'No pude enviar el video. Probá con otro enlace.'
                 : conversionMovil ? mensajeMovil[fase] : 'No pude generar el sticker. Probá con otro video.';
-            const text = error instanceof ErrorDeVideo ? error.message : mensajeError;
-            await reaccionar(sock, key, '');
-            await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
-            return false;
+            fallo = error instanceof ErrorDeVideo ? error.message : mensajeError;
+            if (detalle) fallo += ` Detalle del envío: ${detalle}.`;
         } finally {
             try {
                 if (temporal) await rm(temporal, { recursive: true, force: true, maxRetries: 3 });
@@ -374,6 +386,13 @@ export function crearProcesador(sock, {
                 if (conversionMovil) videoEnCurso = false;
             }
         }
+        if (fallo) {
+            await reaccionar(sock, key, conversionMovil ? '❌' : '');
+            await sock.sendMessage(chatId, { text: fallo }, { quoted: solicitudWhatsApp });
+            return false;
+        }
+        await reaccionar(sock, key, '✅');
+        return true;
     }
 
     return procesarComando;

@@ -163,10 +163,82 @@ def prepare_abi(abi, packages):
         archive.writestr("termux-packages.json", json.dumps(packages, indent=2))
 
 
+def ajustar_baileys_android(path, data):
+    # Baileys 7.0.2. Estos cambios solo se aplican a la copia que va en el APK.
+    patches = {
+        "@whiskeysockets/baileys/lib/Socket/messages-send.js": (
+            ("content: [{ tag: 'media_conn', attrs: {} }]\n                });",
+             "content: [{ tag: 'media_conn', attrs: {} }]\n                }, 15_000);"),
+            ("mediaConn = (async () => {", "const pendingMediaConn = (async () => {"),
+            ("return node;\n            })();",
+             "return node;\n            })();\n"
+             "            mediaConn = pendingMediaConn;\n"
+             "            void pendingMediaConn.catch(() => {\n"
+             "                if (mediaConn === pendingMediaConn) mediaConn = undefined;\n"
+             "            });"),
+        ),
+        "@whiskeysockets/baileys/lib/Utils/messages-media.js": (
+            ("agent }, redirectCount = 0)",
+             "agent, signal = timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined }, redirectCount = 0)"),
+            ("agent,\n            timeout: timeoutMs",
+             "agent,\n            signal,\n            timeout: timeoutMs"),
+            ("timeoutMs,\n                    agent\n                }, redirectCount + 1)",
+             "timeoutMs,\n                    agent,\n                    signal\n                }, redirectCount + 1)"),
+            ("        stream.pipe(req);\n        stream.on('error'",
+             "        req.once('close', () => stream.destroy());\n"
+             "        stream.pipe(req);\n        stream.on('error'"),
+            ("}, res => {\n            // Handle redirects (3xx)",
+             "}, res => {\n            res.once('error', reject);\n            // Handle redirects (3xx)"),
+            ("            let body = '';\n            res.on('data'",
+             "            if (res.statusCode >= 400) {\n"
+             "                res.resume();\n"
+             "                reject(Object.assign(new Error('Media upload HTTP ' + res.statusCode), "
+             "{ statusCode: res.statusCode }));\n"
+             "                return;\n"
+             "            }\n"
+             "            let body = '';\n            res.on('data'"),
+            ("        const hosts = [...customUploadHosts, ...uploadInfo.hosts];",
+             "        const hosts = [...customUploadHosts, ...uploadInfo.hosts];\n"
+             "        const deadline = Date.now() + (timeoutMs ?? 30_000);\n"
+             "        let lastError;"),
+            ("            let result;\n            try {\n                result = await uploadMedia({",
+             "            let result;\n"
+             "            const remaining = deadline - Date.now();\n"
+             "            if (remaining <= 0) break;\n"
+             "            try {\n                result = await uploadMedia({"),
+            ("                    timeoutMs,\n                    agent: fetchAgent",
+             "                    timeoutMs: Math.min(remaining, 15_000),\n                    agent: fetchAgent"),
+            ("                const isLast = hostname === hosts",
+             "                lastError = error;\n"
+             "                if (error?.statusCode === 401 || error?.statusCode === 403) {\n"
+             "                    try { uploadInfo = await refreshMediaConn(true); } catch {}\n"
+             "                }\n"
+             "                const isLast = hostname === hosts"),
+            ("new Boom('Media upload failed on all hosts', { statusCode: 500 })",
+             "new Boom('Media upload failed on all hosts', { statusCode: 500, data: lastError })"),
+        ),
+    }
+    replacements = patches.get(path)
+    if replacements is None:
+        return data
+    source = data.decode("utf-8").replace("\r\n", "\n")
+    for old, new in replacements:
+        if source.count(old) != 1:
+            raise ValueError(f"{path}: el parche ya no coincide con la versión de Baileys fijada")
+        source = source.replace(old, new, 1)
+    return source.encode("utf-8")
+
+
 def pack_bot():
     dependencies = ROOT / "node_modules"
     if not (dependencies / "@img" / "sharp-wasm32").is_dir():
         raise SystemExit("Instalá las dependencias del bot, incluido sharp-wasm32, antes de preparar el APK.")
+    modulos_baileys = (
+        "@whiskeysockets/baileys/lib/Socket/messages-send.js",
+        "@whiskeysockets/baileys/lib/Utils/messages-media.js",
+    )
+    if not all((dependencies / name).is_file() for name in modulos_baileys):
+        raise ValueError("Faltan los módulos de subida de la versión fijada de Baileys")
     assets = OUTPUT / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     with ZipFile(assets / "bot.zip", "w", ZIP_DEFLATED) as archive:
@@ -178,7 +250,11 @@ def pack_bot():
                 continue
             if relative.parts[0] == "@img" and re.match(r"sharp(?:-libvips)?-win32-", relative.parts[1]):
                 continue
-            archive.write(entry, "node_modules/" + relative.as_posix())
+            dependency = relative.as_posix()
+            if dependency in modulos_baileys:
+                archive.writestr("node_modules/" + dependency, ajustar_baileys_android(dependency, entry.read_bytes()))
+            else:
+                archive.write(entry, "node_modules/" + dependency)
 
 
 def main():
