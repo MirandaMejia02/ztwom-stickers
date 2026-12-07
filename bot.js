@@ -245,6 +245,14 @@ export function crearProcesador(sock, {
         const puedeUsarReciente = !contexto?.quotedMessage && !contexto?.stanzaId &&
             reciente && reciente.vence > momento && (!editada || reciente.id === key.id);
         const enlace = solicitud.enlace || enlaceCitado || (puedeUsarReciente && reciente.enlace);
+        if (!video && enlace && process.env.ZTWOM_WITHOUT_LINKS === '1') {
+            if (solicitud.comando) {
+                await sock.sendMessage(chatId, {
+                    text: 'Esta versión para Android procesa videos de WhatsApp y ZIP de stickers. Enviá el video al chat para convertirlo.',
+                }, { quoted: solicitudWhatsApp });
+            }
+            return;
+        }
         const nombreDescargaDirecta = NOMBRES_DESCARGA_DIRECTA.get(enlace?.hostname);
         if ((!video && !enlace) || video?.viewOnce || key.isViewOnce) {
             const text = descargaDirecta ? AYUDA_DESCARGA

@@ -3,6 +3,7 @@ import baileys, {
     DisconnectReason,
 } from '@whiskeysockets/baileys';
 import { createInterface } from 'node:readline/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
@@ -17,12 +18,13 @@ if (!admin || !/^[1-9]\d{6,14}$/.test(admin)) {
 }
 
 const adminJid = `${admin}@s.whatsapp.net`;
-const gruposPath = fileURLToPath(new URL('./grupos.json', import.meta.url));
+const directorioDatos = process.env.ZTWOM_DATA_DIR ?? fileURLToPath(new URL('.', import.meta.url));
+const gruposPath = join(directorioDatos, 'grupos.json');
 const { chats, sinAuto } = cargarGrupos(gruposPath);
-const sesionPath = fileURLToPath(new URL('./sesion_bot', import.meta.url));
+const sesionPath = join(directorioDatos, 'sesion_bot');
 const logger = pino({ level: 'silent' });
 const vincularConCodigo = process.argv.includes('--codigo');
-let telefonoBot;
+let telefonoBot = process.argv.includes('--usar-numero-admin') ? admin : undefined;
 
 async function iniciarBot() {
     const { state, saveCreds } = await cargarSesion(sesionPath);

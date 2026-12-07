@@ -17,5 +17,8 @@
     "pino": "^9.0.0",
     "qrcode-terminal": "^0.12.0",
     "wa-sound-sticker": "https://codeload.github.com/alkhrzmy/wa-sound-sticker/tar.gz/5ffe38bad5434e94a62b3a5ddc26580c8a8844ff"
+  },
+  "optionalDependencies": {
+    "@img/sharp-wasm32": "0.35.6"
   }
 }
