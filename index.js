@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
-import { crearProcesador } from './bot.js';
+import { crearFiltroEventosAndroid, crearProcesador, esComandoRecuperableAndroid } from './bot.js';
 import { cargarGrupos } from './grupos.js';
 import { cargarSesion } from './sesion.js';
 
@@ -24,6 +24,8 @@ const { chats, sinAuto } = cargarGrupos(gruposPath);
 const sesionPath = join(directorioDatos, 'sesion_bot');
 const logger = pino({ level: 'silent' });
 const vincularConCodigo = process.argv.includes('--codigo');
+const perfilMovil = process.env.ZTWOM_ANDROID_MEDIA === '1';
+const filtrarAndroid = perfilMovil ? crearFiltroEventosAndroid() : null;
 let telefonoBot = process.argv.includes('--usar-numero-admin') ? admin : undefined;
 
 async function iniciarBot() {
@@ -47,12 +49,15 @@ async function iniciarBot() {
         logger,
         browser: Browsers.windows('Chrome'),
         syncFullHistory: false,
+        ...(perfilMovil ? { keepAliveIntervalMs: 20_000 } : {}),
     });
     const procesar = crearProcesador(sock, { adminJid, chats, gruposPath, sinAuto });
 
     let codigoSolicitado = false;
     let codigoMostrado = false;
     let guardado = Promise.resolve();
+    let disponible = false;
+    const pendientesAndroid = [];
     sock.ev.on('creds.update', () => {
         guardado = guardado.then(saveCreds).catch(error => {
             console.error('Error al guardar la sesión de WhatsApp:', error.code ?? 'error de escritura');
@@ -77,8 +82,14 @@ async function iniciarBot() {
             qrcode.generate(qr, { small: true });
         }
         if (isNewLogin) console.log('WhatsApp aceptó la vinculación. Abriendo la sesión…');
-        if (connection === 'open') console.log('Bot conectado.');
+        if (connection === 'open') {
+            console.log('Bot conectado.');
+            disponible = true;
+            if (perfilMovil) void responderAndroid(pendientesAndroid.splice(0));
+        }
         if (connection !== 'close') return;
+        disponible = false;
+        pendientesAndroid.length = 0;
 
         await guardado;
         const estado = lastDisconnect?.error?.output?.statusCode;
@@ -93,6 +104,7 @@ async function iniciarBot() {
             console.log('Volvé a ejecutar el bot para pedir un código nuevo.');
             return;
         }
+        if (perfilMovil) console.log('Reconectando con WhatsApp.');
         setTimeout(conectar, 3000);
     });
     async function responderMensajes(messages) {
@@ -104,8 +116,26 @@ async function iniciarBot() {
             }
         }
     }
+    async function responderAndroid(entradas) {
+        for (const { type, msg } of entradas) {
+            if (!disponible) return;
+            if (filtrarAndroid(type, msg)) await responderMensajes([msg]);
+        }
+    }
     sock.ev.on('messages.upsert', async ({ type, messages }) => {
-        if (type === 'notify') await responderMensajes(messages);
+        if (!perfilMovil) {
+            if (type === 'notify') await responderMensajes(messages);
+            return;
+        }
+        if (disponible) {
+            await responderAndroid(messages.map(msg => ({ type, msg })));
+        } else if (type === 'append' || type === 'notify') {
+            for (const msg of messages) {
+                if (!esComandoRecuperableAndroid(msg)) continue;
+                if (pendientesAndroid.length === 20) pendientesAndroid.shift();
+                pendientesAndroid.push({ type, msg });
+            }
+        }
     });
     sock.ev.on('messages.update', async cambios => {
         await responderMensajes(cambios

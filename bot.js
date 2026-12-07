@@ -25,6 +25,37 @@ function contenidoVisible(message) {
     return contenido?.documentWithCaptionMessage?.message ?? contenido;
 }
 
+export function esComandoRecuperableAndroid(msg) {
+    const contenido = contenidoVisible(msg?.message);
+    if (!contenido || contenido.editedMessage) return false;
+    const texto = contenido.conversation ?? contenido.extendedTextMessage?.text ??
+        contenido.videoMessage?.caption ?? contenido.documentMessage?.caption ?? '';
+    const comando = texto.trim().split(/\s+/, 1)[0].toLowerCase();
+    return [COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_IMPORTAR, '/ayuda'].includes(comando);
+}
+
+export function crearFiltroEventosAndroid(ahora = Date.now) {
+    const recientes = new Set();
+    const inicio = Math.floor(ahora() / 1000);
+    return (tipo, msg) => {
+        const clave = msg?.key;
+        if (!clave?.id || !clave.remoteJid || !msg.message) return false;
+        if (tipo === 'append') {
+            const recibido = baileys.toNumber(msg.messageTimestamp);
+            const actual = Math.floor(ahora() / 1000);
+            if (!esComandoRecuperableAndroid(msg) || !Number.isSafeInteger(recibido)
+                || recibido < Math.max(inicio, actual - 120) || recibido > actual + 10) return false;
+        } else if (tipo !== 'notify') {
+            return false;
+        }
+        const id = `${clave.fromMe ? 'saliente' : 'entrante'}:${clave.id}`;
+        if (recientes.has(id)) return false;
+        recientes.add(id);
+        if (recientes.size > 512) recientes.delete(recientes.values().next().value);
+        return true;
+    };
+}
+
 function ayudaGrupo(automatico) {
     const aceptaEnlaces = process.env.ZTWOM_WITHOUT_LINKS !== '1';
     return [
