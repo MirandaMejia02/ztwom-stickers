@@ -16,6 +16,8 @@ const COMANDOS = new Set([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_DESCARGAR]);
 const AYUDA_DESCARGA = 'Pegá un enlace público de TikTok, X o Instagram junto a /descargar o respondé al enlace con ese comando. Usá /descargar original para recibir el MP4 como archivo.';
 const NOMBRES_DESCARGA_DIRECTA = new Map([['x.com', 'X.mp4'], ['www.instagram.com', 'Instagram.mp4']]);
 const perfilMovil = process.env.ZTWOM_ANDROID_MEDIA === '1';
+const MAX_CHATS_ANDROID = 2;
+let trabajoMovilEnCurso = false;
 let descargaOriginalEnCurso = false;
 
 function contenidoVisible(message) {
@@ -100,6 +102,37 @@ async function esCuenta(sock, key, cuentaJid) {
     return baileys.jidNormalizedUser(numero) === cuentaJid;
 }
 
+function esChatPrivado(jid) {
+    return baileys.isPnUser(jid) || baileys.isLidUser(jid);
+}
+
+async function aliasChatPrivado(sock, key, chats, adminJid) {
+    const principal = baileys.jidNormalizedUser(key.remoteJid);
+    const propiaLid = baileys.jidNormalizedUser(sock.authState?.creds.me?.lid);
+    const chatPropio = principal === adminJid || principal === propiaLid;
+    const perteneceAlChat = id => esChatPrivado(id) && (chatPropio || (id !== adminJid && id !== propiaLid));
+    // En un mensaje saliente, el identificador alterno puede ser del remitente.
+    const alterno = key.fromMe ? undefined : baileys.jidNormalizedUser(key.remoteJidAlt);
+    const ids = [principal];
+    if (perteneceAlChat(alterno) && baileys.isLidUser(principal) !== baileys.isLidUser(alterno)) ids.push(alterno);
+    const mapping = sock.signalRepository?.lidMapping;
+    let pn = ids.find(baileys.isPnUser);
+    const lid = ids.find(baileys.isLidUser);
+    const pnDeLid = async id => baileys.jidNormalizedUser(await mapping?.getPNForLID?.(id));
+    if (!pn && lid) {
+        const cuenta = sock.authState?.creds.me;
+        pn = lid === baileys.jidNormalizedUser(cuenta?.lid)
+            ? baileys.jidNormalizedUser(cuenta?.id)
+            : await pnDeLid(lid);
+    } else if (pn && !ids.some(id => chats.has(id))) {
+        // Revisar solo las identidades guardadas, sin consultar otros contactos en WhatsApp.
+        const guardados = [...chats].filter(id => baileys.isLidUser(id) && (!chatPropio || id === propiaLid));
+        const numeros = await Promise.all(guardados.map(pnDeLid));
+        ids.push(...guardados.filter((id, index) => numeros[index] === pn));
+    }
+    return [...new Set([pn, lid, ...ids].filter(perteneceAlChat))];
+}
+
 async function descargarVideo(msg, archivo) {
     if (Number(msg.message.videoMessage.fileLength) > MAX_VIDEO_BYTES) {
         throw new ErrorDeVideo(AVISO_VIDEO_PESADO);
@@ -125,9 +158,8 @@ export function crearProcesador(sock, {
 }) {
     const enlacesRecientes = new Map();
     let loteEnCurso = false;
-    let videoEnCurso = false;
 
-    async function importarLote(msg, documento, claveDocumento) {
+    async function importarLote(msg, documento, claveDocumento, estaActivo) {
         const { key } = msg;
         const chatId = key.remoteJid;
         const responder = text => sock.sendMessage(chatId, { text }, { quoted: msg });
@@ -137,12 +169,15 @@ export function crearProcesador(sock, {
             await responder(AYUDA_IMPORTAR);
             return false;
         }
-        if (loteEnCurso) {
-            await responder('Estoy importando otro lote. Probá cuando termine.');
+        if (perfilMovil ? trabajoMovilEnCurso : loteEnCurso) {
+            await responder(perfilMovil
+                ? 'Estoy procesando otro pedido. Probá cuando termine.'
+                : 'Estoy importando otro lote. Probá cuando termine.');
             return false;
         }
 
         loteEnCurso = true;
+        if (perfilMovil) trabajoMovilEnCurso = true;
         let temporal;
         let enviados = 0;
         try {
@@ -152,6 +187,7 @@ export function crearProcesador(sock, {
             await descargarZip({ key: claveDocumento, message: { documentMessage: documento } }, archivo);
             const { stickers, duplicados, omitidos } = await prepararLoteStickers(archivo, temporal);
             for (const { webpBuffer, isAnimated } of stickers) {
+                if (perfilMovil && !estaActivo()) return false;
                 await sock.sendMessage(chatId, { sticker: webpBuffer, isAnimated }, { quoted: msg });
                 enviados++;
             }
@@ -171,6 +207,7 @@ export function crearProcesador(sock, {
                 if (temporal) await rm(temporal, { recursive: true, force: true, maxRetries: 3 });
             } finally {
                 loteEnCurso = false;
+                if (perfilMovil) trabajoMovilEnCurso = false;
             }
         }
     }
@@ -187,35 +224,54 @@ export function crearProcesador(sock, {
         const texto = contenido?.conversation ?? mensajeConComando?.text ?? mensajeConComando?.caption ?? '';
         const [primeraPalabra, ...argumentos] = texto.trim().split(/\s+/);
         const comando = primeraPalabra.toLowerCase();
+        const privado = esChatPrivado(chatId);
+        const control = !editada && argumentos.length === 0 && (comando === '/activar' || comando === '/desactivar');
+        const privadoMovil = perfilMovil && privado;
+        if (privadoMovil && !control && comando !== '/ayuda' && comando !== COMANDO_IMPORTAR
+            && !COMANDOS.has(comando)) return;
+        const idsChat = privadoMovil ? await aliasChatPrivado(sock, key, chats, adminJid) : [chatId];
+        const estaActivo = () => perfilMovil
+            ? [...chats].slice(0, MAX_CHATS_ANDROID).some(id => idsChat.includes(id))
+            : chats.has(chatId);
+        const esAdmin = () => perfilMovil ? key.fromMe === true : esCuenta(sock, key, adminJid);
+
         if (!editada && comando === COMANDO_IMPORTAR) {
-            const privado = baileys.isPnUser(chatId) || baileys.isLidUser(chatId);
             if (!esGrupo && !privado) return;
-            if ((esGrupo && !chats.has(chatId)) || ((!esGrupo || key.fromMe) && !await esCuenta(sock, key, adminJid))) return;
+            if (perfilMovil ? !estaActivo()
+                : ((esGrupo && !chats.has(chatId)) || ((!esGrupo || key.fromMe) && !await esCuenta(sock, key, adminJid)))) return;
             const contexto = mensajeConComando?.contextInfo;
             const documento = contenido?.documentMessage ?? contenidoVisible(contexto?.quotedMessage)?.documentMessage;
             const clave = contenido?.documentMessage ? key : {
                 remoteJid: chatId, id: contexto?.stanzaId, participant: contexto?.participant,
             };
-            return importarLote(msg, argumentos.length ? undefined : documento, clave);
+            return importarLote(msg, argumentos.length ? undefined : documento, clave, estaActivo);
         }
-        if (!esGrupo) return;
-        if (!editada && argumentos.length === 0 && (comando === '/activar' || comando === '/desactivar')) {
-            if (!await esCuenta(sock, key, adminJid)) return;
+        if (!esGrupo && !privadoMovil) return;
+        if (control) {
+            if (!await esAdmin()) return;
+            const activar = comando === '/activar';
+            if (perfilMovil && activar && !estaActivo() && chats.size >= MAX_CHATS_ANDROID) {
+                await sock.sendMessage(chatId, {
+                    text: 'Android admite dos chats activos. Usá /desactivar en uno antes de activar otro.',
+                }, { quoted: msg });
+                return;
+            }
 
             const nuevosChats = new Set(chats);
-            if (comando === '/activar') nuevosChats.add(chatId);
-            else nuevosChats.delete(chatId);
+            const alta = activar && !idsChat.some(id => chats.has(id)) ? idsChat[0] : undefined;
+            if (alta) nuevosChats.add(alta);
+            if (!activar) for (const id of idsChat) nuevosChats.delete(id);
             guardarGrupos(gruposPath, nuevosChats, sinAuto);
-            if (comando === '/activar') chats.add(chatId);
-            else chats.delete(chatId);
-            const texto = comando === '/activar'
+            if (alta) chats.add(alta);
+            if (!activar) for (const id of idsChat) chats.delete(id);
+            const texto = activar
                 ? 'Bot activado. Escribí /ayuda para ver los comandos.'
-                : 'Bot desactivado para este grupo.';
+                : privadoMovil ? 'Bot desactivado para este chat.' : 'Bot desactivado para este grupo.';
             await sock.sendMessage(chatId, { text: texto }, { quoted: msg });
             return;
         }
 
-        if (!editada && comando === '/auto') {
+        if (esGrupo && !editada && comando === '/auto') {
             if (!await esCuenta(sock, key, adminJid)) return;
             const estado = argumentos[0]?.toLowerCase();
             const cambio = argumentos.length === 1 && (estado === 'on' || estado === 'off');
@@ -236,7 +292,7 @@ export function crearProcesador(sock, {
             return;
         }
 
-        if (!chats.has(chatId)) return;
+        if (!estaActivo()) return;
         if (!editada && comando === '/ayuda' && argumentos.length === 0) {
             await sock.sendMessage(chatId, { text: ayudaGrupo(!sinAuto.has(chatId)) }, { quoted: msg });
             return;
@@ -251,7 +307,7 @@ export function crearProcesador(sock, {
             opcionesPedidas[0].toLowerCase() === 'original';
         const avanzado = !descargaDirecta && esModoAvanzado(opcionesPedidas[0]);
         if (avanzado && opcionesPedidas.length === 1) return;
-        if (key.fromMe && !await esCuenta(sock, key, adminJid)) return;
+        if (key.fromMe && !await esAdmin()) return;
 
         const solicitudWhatsApp = editada ? { ...msg, message: contenido } : msg;
         const contexto = mensajeConComando?.contextInfo;
@@ -298,9 +354,9 @@ export function crearProcesador(sock, {
             return;
         }
         const conversionMovil = perfilMovil && !descargaDirecta;
-        if (conversionMovil && videoEnCurso) {
+        if (conversionMovil && trabajoMovilEnCurso) {
             await sock.sendMessage(chatId, {
-                text: 'Estoy procesando otro video. Probá de nuevo cuando termine.',
+                text: 'Estoy procesando otro pedido. Probá cuando termine.',
             }, { quoted: solicitudWhatsApp });
             return;
         }
@@ -313,7 +369,7 @@ export function crearProcesador(sock, {
             }
             descargaOriginalEnCurso = true;
         }
-        if (conversionMovil) videoEnCurso = true;
+        if (conversionMovil) trabajoMovilEnCurso = true;
         let temporal;
         let fallo;
         let fase = 'descarga';
@@ -350,6 +406,10 @@ export function crearProcesador(sock, {
                 fase = 'conversion';
                 mostrarFase(fase);
                 const medios = await convertirVideo(archivo, temporal, ajustes.inicio, { ...ajustes.opciones, sinSonido, perfilMovil });
+                if (conversionMovil && !estaActivo()) {
+                    mostrarFase('listo');
+                    return false;
+                }
                 fase = sinSonido ? 'envio' : 'envio con audio';
                 mostrarFase(fase);
                 if (sinSonido) {
@@ -383,7 +443,7 @@ export function crearProcesador(sock, {
                 if (temporal) await rm(temporal, { recursive: true, force: true, maxRetries: 3 });
             } finally {
                 if (descargaOriginal) descargaOriginalEnCurso = false;
-                if (conversionMovil) videoEnCurso = false;
+                if (conversionMovil) trabajoMovilEnCurso = false;
             }
         }
         if (fallo) {
