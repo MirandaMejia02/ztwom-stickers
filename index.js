@@ -51,6 +51,7 @@ async function iniciarBot() {
     const procesar = crearProcesador(sock, { adminJid, chats, gruposPath, sinAuto });
 
     let codigoSolicitado = false;
+    let codigoMostrado = false;
     let guardado = Promise.resolve();
     sock.ev.on('creds.update', () => {
         guardado = guardado.then(saveCreds).catch(error => {
@@ -62,11 +63,12 @@ async function iniciarBot() {
             codigoSolicitado = true;
             try {
                 const codigo = await sock.requestPairingCode(telefonoBot);
+                codigoMostrado = true;
                 console.log(`Código de vinculación: ${codigo.slice(0, 4)}-${codigo.slice(4)}`);
                 console.log('En WhatsApp: Dispositivos vinculados → Vincular con el número de teléfono.');
             } catch (error) {
                 const estado = error?.output?.statusCode;
-                console.error(`No se pudo solicitar el código${estado ? ` (${estado})` : ''}.`);
+                console.error(`No se pudo solicitar el código de vinculación${Number.isInteger(estado) ? ` (${estado})` : ''}.`);
                 sock.end();
             }
         } else if (qr && !solicitarCodigo) {
@@ -81,7 +83,8 @@ async function iniciarBot() {
         await guardado;
         const estado = lastDisconnect?.error?.output?.statusCode;
         if (estado !== DisconnectReason.restartRequired) {
-            console.log(`WhatsApp cerró la conexión${estado ? ` (${estado})` : ''}.`);
+            const fase = solicitarCodigo && !codigoMostrado ? ' antes de mostrar el código' : '';
+            console.log(`WhatsApp cerró la conexión${fase}${Number.isInteger(estado) ? ` (${estado})` : ''}.`);
         }
         if (estado === DisconnectReason.loggedOut || estado === DisconnectReason.connectionReplaced) return;
         if (solicitarCodigo && !state.creds.account && estado !== DisconnectReason.restartRequired) {
