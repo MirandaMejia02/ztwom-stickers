@@ -7,7 +7,7 @@ import { cargarGrupos } from './grupos.js';
 
 process.env.ZTWOM_ANDROID_MEDIA = '1';
 process.env.ZTWOM_WITHOUT_LINKS = '1';
-const { crearProcesador } = await import('./bot.js');
+const { crearFiltroEventosAndroid, crearProcesador } = await import('./bot.js');
 const propia = '15550001000@s.whatsapp.net';
 const propiaLid = '29990001000@lid';
 const contacto = '15550002000@s.whatsapp.net';
@@ -104,4 +104,40 @@ test('los grupos anteriores al límite mantienen su orden y se pueden desactivar
     await enviar(tercero, '/ayuda');
     assert.match(respuestas.at(-1).text, /Comandos del bot/);
     assert.deepEqual([...cargarGrupos(gruposPath).chats], [segundo, tercero]);
+});
+
+test('recupera comandos recientes de los dos participantes sin repetirlos ni activar chats desde el historial', async t => {
+    let reloj = 1_800_000_000_000;
+    const filtrar = crearFiltroEventosAndroid(() => reloj);
+    const { enviar, respuestas } = await preparar(t, { chats: new Set([grupo]) });
+    reloj += 600_000;
+    const actual = reloj / 1000;
+    const mensaje = (id, fromMe, text, messageTimestamp = actual) => ({
+        key: { remoteJid: grupo, id, fromMe },
+        message: { conversation: text },
+        messageTimestamp,
+    });
+    const terceros = mensaje('otro', false, '/ayuda', actual - 10);
+    const propietario = mensaje('propio', true, '/ayuda');
+    for (const orden of [terceros, propietario]) {
+        assert.equal(filtrar('append', orden), true);
+        await enviar(orden.key.remoteJid, orden.message, orden.key.fromMe, orden.key.id);
+        assert.equal(filtrar('notify', orden), false);
+    }
+    assert.equal(respuestas.length, 2);
+    assert.ok(respuestas.every(respuesta => respuesta.jid === grupo && /Comandos del bot/.test(respuesta.text)));
+    assert.equal(filtrar('append', mensaje('viejo', true, '/sticker', actual - 121)), false);
+    assert.equal(filtrar('append', mensaje('control', true, '/activar')), false);
+    assert.equal(filtrar('append', mensaje('charla', false, 'hola')), false);
+    assert.equal(filtrar('notify', mensaje('nuevo', false, '/stickersonido')), true);
+});
+
+test('al iniciar, descarta los comandos recibidos antes de iniciar ZtwoM', () => {
+    const ahora = 1_800_000_000_000;
+    const filtrar = crearFiltroEventosAndroid(() => ahora);
+    assert.equal(filtrar('append', {
+        key: { remoteJid: grupo, id: 'previo' },
+        message: { videoMessage: { caption: '/sticker' } },
+        messageTimestamp: ahora / 1000 - 5,
+    }), false);
 });

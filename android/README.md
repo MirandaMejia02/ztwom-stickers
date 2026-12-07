@@ -11,6 +11,8 @@ Esta versión alfa aloja el bot de WhatsApp en el teléfono que instala la app. 
 
 El APK admite dos chats activos en total y procesa un pedido de multimedia a la vez. Usá `/desactivar` en un chat para liberar un cupo. Si ya había más de dos grupos configurados, se atienden los dos primeros en orden de activación. La descarga por enlaces queda pendiente para el APK. Android puede suspender el servicio según el fabricante y su configuración de batería.
 
+Al recuperar la conexión, el bot puede atender comandos de multimedia y `/ayuda` recibidos en los últimos dos minutos mientras ZtwoM estaba iniciado. La activación y desactivación de chats requiere un comando recibido en vivo.
+
 ## Compilar el APK de prueba
 
 Se requiere JDK 17 o 21, Android SDK 36, Gradle 8.13, Python 3.14 y Node 24 con npm 12. Desde la raíz del repositorio:

@@ -146,6 +146,9 @@ public final class BotService extends Service {
             update("Conectado", "");
         } else if (line.startsWith("WhatsApp aceptó")) {
             update("Abriendo la sesión…", "");
+        } else if (line.equals("Reconectando con WhatsApp.")) {
+            connected = false;
+            update("Reconectando con WhatsApp…", "");
         } else if (line.matches("WhatsApp cerró la conexión( antes de mostrar el código)?( \\(\\d{3}\\))?\\.")) {
             connected = false;
             connectionFailure = line;
