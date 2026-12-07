@@ -32,6 +32,7 @@ public final class BotService extends Service {
     private Thread worker;
     private String connectionFailure;
     private String pairingFailure;
+    private boolean connected;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -88,6 +89,7 @@ public final class BotService extends Service {
             environment.put("ZTWOM_FFMPEG", new File(nativeDir, "libztwom_ffmpeg.so").getPath());
             environment.put("ZTWOM_FFPROBE", new File(nativeDir, "libztwom_ffprobe.so").getPath());
             environment.put("ZTWOM_WITHOUT_LINKS", "1");
+            environment.put("ZTWOM_ANDROID_MEDIA", "1");
 
             Process running;
             synchronized (processLock) {
@@ -138,17 +140,32 @@ public final class BotService extends Service {
                 update("Vinculá WhatsApp", code);
             }
         } else if (line.equals("Bot conectado.")) {
+            connected = true;
             connectionFailure = null;
             pairingFailure = null;
             update("Conectado", "");
         } else if (line.startsWith("WhatsApp aceptó")) {
             update("Abriendo la sesión…", "");
         } else if (line.matches("WhatsApp cerró la conexión( antes de mostrar el código)?( \\(\\d{3}\\))?\\.")) {
+            connected = false;
             connectionFailure = line;
             if (pairingFailure == null) update(line, "");
         } else if (line.matches("No se pudo solicitar el código de vinculación( \\(\\d{3}\\))?\\.")) {
             pairingFailure = line;
             update(line, "");
+        } else if (connected && line.startsWith("Android video: ")) {
+            String status = switch (line.substring("Android video: ".length())) {
+                case "descarga" -> "Descargando video de WhatsApp…";
+                case "conversion" -> "Convirtiendo video…";
+                case "envio" -> "Enviando sticker…";
+                case "envio con audio" -> "Enviando sticker con audio…";
+                case "listo" -> "Conectado";
+                case "error de descarga" -> "Conectado. Falló la descarga del video.";
+                case "error de conversion" -> "Conectado. Falló la conversión.";
+                case "error de envio", "error de envio con audio" -> "Conectado. Falló el envío del sticker.";
+                default -> null;
+            };
+            if (status != null) update(status, "");
         }
     }
 
