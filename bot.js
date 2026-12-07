@@ -15,6 +15,7 @@ const COMANDO_DESCARGAR = '/descargar';
 const COMANDOS = new Set([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_DESCARGAR]);
 const AYUDA_DESCARGA = 'Pegá un enlace público de TikTok, X o Instagram junto a /descargar o respondé al enlace con ese comando. Usá /descargar original para recibir el MP4 como archivo.';
 const NOMBRES_DESCARGA_DIRECTA = new Map([['x.com', 'X.mp4'], ['www.instagram.com', 'Instagram.mp4']]);
+const perfilMovil = process.env.ZTWOM_ANDROID_MEDIA === '1';
 let descargaOriginalEnCurso = false;
 
 function contenidoVisible(message) {
@@ -23,6 +24,7 @@ function contenidoVisible(message) {
 }
 
 function ayudaGrupo(automatico) {
+    const aceptaEnlaces = process.env.ZTWOM_WITHOUT_LINKS !== '1';
     return [
         '*Comandos del bot*',
         '',
@@ -31,13 +33,17 @@ function ayudaGrupo(automatico) {
         'Usá calidad, máxima, loop o repetir para cambiar el resultado.',
         'Para recortar, elegí el inicio y el fin en formato minutos:segundos. Por ejemplo, /stickersonido 0:04-0:11 toma del segundo 4 al 11.',
         '',
-        '/descargar — video completo de TikTok, X o Instagram.',
-        '/descargar original — MP4 como documento para guardar el archivo.',
+        ...(aceptaEnlaces ? [
+            '/descargar — video completo de TikTok, X o Instagram.',
+            '/descargar original — MP4 como documento para guardar el archivo.',
+        ] : []),
         '/importarstickers — respondé al ZIP del exportador para recibir hasta 30 stickers.',
         '',
-        'Respondé al video o al enlace con el comando. También podés pegar el enlace y escribir el comando en la línea de abajo.',
-        automatico ? 'Un enlace de TikTok solo genera un sticker con audio en este grupo.'
-            : 'En este grupo, los enlaces de TikTok esperan un comando.',
+        ...(aceptaEnlaces ? [
+            'Respondé al video o al enlace con el comando. También podés pegar el enlace y escribir el comando en la línea de abajo.',
+            automatico ? 'Un enlace de TikTok solo genera un sticker con audio en este grupo.'
+                : 'En este grupo, los enlaces de TikTok esperan un comando.',
+        ] : ['Mandá el video como adjunto en WhatsApp y respondé con el comando.']),
     ].join('\n');
 }
 
@@ -106,6 +112,7 @@ export function crearProcesador(sock, {
 }) {
     const enlacesRecientes = new Map();
     let loteEnCurso = false;
+    let videoEnCurso = false;
 
     async function importarLote(msg, documento, claveDocumento) {
         const { key } = msg;
@@ -277,6 +284,13 @@ export function crearProcesador(sock, {
             await sock.sendMessage(chatId, { text: AYUDA_DESCARGA }, { quoted: solicitudWhatsApp });
             return;
         }
+        const conversionMovil = perfilMovil && !descargaDirecta;
+        if (conversionMovil && videoEnCurso) {
+            await sock.sendMessage(chatId, {
+                text: 'Estoy procesando otro video. Probá de nuevo cuando termine.',
+            }, { quoted: solicitudWhatsApp });
+            return;
+        }
         if (descargaOriginal) {
             if (descargaOriginalEnCurso) {
                 await sock.sendMessage(chatId, {
@@ -286,8 +300,14 @@ export function crearProcesador(sock, {
             }
             descargaOriginalEnCurso = true;
         }
+        if (conversionMovil) videoEnCurso = true;
         let temporal;
+        let fase = 'descarga';
+        const mostrarFase = estado => {
+            if (conversionMovil) console.log(`Android video: ${estado}`);
+        };
         try {
+            mostrarFase(fase);
             await reaccionar(sock, key, '⌛️');
             temporal = await mkdtemp(join(tmpdir(), 'bot-video-'));
             const archivo = join(temporal, 'entrada.mp4');
@@ -313,20 +333,35 @@ export function crearProcesador(sock, {
                 const videoWhatsApp = await prepararVideoParaWhatsApp(archivo);
                 await sock.sendMessage(chatId, videoWhatsApp, { quoted: solicitudWhatsApp, mediaUploadTimeoutMs: 45_000 });
             } else {
-                const medios = await convertirVideo(archivo, temporal, ajustes.inicio, { ...ajustes.opciones, sinSonido });
+                fase = 'conversion';
+                mostrarFase(fase);
+                const medios = await convertirVideo(archivo, temporal, ajustes.inicio, { ...ajustes.opciones, sinSonido, perfilMovil });
+                fase = sinSonido ? 'envio' : 'envio con audio';
+                mostrarFase(fase);
                 if (sinSonido) {
-                    await sock.sendMessage(chatId, { sticker: medios.webpBuffer, isAnimated: medios.isAnimated }, { quoted: solicitudWhatsApp });
+                    await sock.sendMessage(chatId, { sticker: medios.webpBuffer, isAnimated: medios.isAnimated }, {
+                        quoted: solicitudWhatsApp,
+                        ...(conversionMovil ? { mediaUploadTimeoutMs: 30_000 } : {}),
+                    });
                 } else {
                     await enviarStickerConSonido(sock, chatId, medios, solicitudWhatsApp);
                 }
             }
+            mostrarFase('listo');
             await reaccionar(sock, key, '✅');
             return true;
         } catch (error) {
+            mostrarFase(`error de ${fase}`);
             if (!(error instanceof ErrorDeVideo)) console.error(`Error de ${comandoPedido}:`, error.message);
+            const mensajeMovil = {
+                descarga: 'No pude descargar el video adjunto de WhatsApp. Intentá reenviarlo al grupo.',
+                conversion: 'No pude convertir ese video. Probá con un tramo más corto.',
+                envio: 'Convertí el sticker, pero falló el envío a WhatsApp. Volvé a intentarlo.',
+                'envio con audio': 'Convertí el video, pero falló el envío del sticker con audio a WhatsApp. Volvé a intentarlo.',
+            };
             const mensajeError = descargaDirecta
                 ? 'No pude enviar el video. Probá con otro enlace.'
-                : 'No pude generar el sticker. Probá con otro video.';
+                : conversionMovil ? mensajeMovil[fase] : 'No pude generar el sticker. Probá con otro video.';
             const text = error instanceof ErrorDeVideo ? error.message : mensajeError;
             await reaccionar(sock, key, '');
             await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
@@ -336,6 +371,7 @@ export function crearProcesador(sock, {
                 if (temporal) await rm(temporal, { recursive: true, force: true, maxRetries: 3 });
             } finally {
                 if (descargaOriginal) descargaOriginalEnCurso = false;
+                if (conversionMovil) videoEnCurso = false;
             }
         }
     }
