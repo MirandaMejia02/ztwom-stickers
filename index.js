@@ -45,7 +45,7 @@ async function iniciarBot() {
     const sock = baileys({
         auth: state,
         logger,
-        browser: Browsers.windows('Google Chrome'),
+        browser: Browsers.windows('Chrome'),
         syncFullHistory: false,
     });
     const procesar = crearProcesador(sock, { adminJid, chats, gruposPath, sinAuto });
@@ -82,12 +82,14 @@ async function iniciarBot() {
 
         await guardado;
         const estado = lastDisconnect?.error?.output?.statusCode;
-        if (estado !== DisconnectReason.restartRequired) {
+        const vinculacionIncompleta = solicitarCodigo && !state.creds.account;
+        const reinicioEsperado = estado === DisconnectReason.restartRequired && !vinculacionIncompleta;
+        if (!reinicioEsperado) {
             const fase = solicitarCodigo && !codigoMostrado ? ' antes de mostrar el código' : '';
             console.log(`WhatsApp cerró la conexión${fase}${Number.isInteger(estado) ? ` (${estado})` : ''}.`);
         }
         if (estado === DisconnectReason.loggedOut || estado === DisconnectReason.connectionReplaced) return;
-        if (solicitarCodigo && !state.creds.account && estado !== DisconnectReason.restartRequired) {
+        if (vinculacionIncompleta) {
             console.log('Volvé a ejecutar el bot para pedir un código nuevo.');
             return;
         }
