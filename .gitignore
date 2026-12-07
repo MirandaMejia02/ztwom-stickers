@@ -10,3 +10,8 @@ node_modules/
 *.log
 *.zip
 *.wastickers
+/android/.gradle/
+/android/**/build/
+/android/local.properties
+*.jks
+*.keystore

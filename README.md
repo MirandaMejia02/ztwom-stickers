@@ -1,6 +1,6 @@
 # ZtwoM Stickers
 
-Proyecto personal, gratuito y de código abierto. Exporta stickers que aparecen en una conversación de TikTok Web y los convierte en stickers de WhatsApp. El bot se ejecuta en tu propia computadora.
+Proyecto personal, gratuito y de código abierto. Exporta stickers que aparecen en una conversación de TikTok Web y los convierte en stickers de WhatsApp. El bot se ejecuta en tu propio equipo.
 
 ## Funciones
 
@@ -70,9 +70,36 @@ Si falla el QR, cerrá el bot con `Ctrl+C` y arrancalo con `.\.runtime\node\npm.
 `.\.runtime\node\npm.cmd test` comprueba la conversión con FFmpeg y el mensaje que se enviaría usando un video generado para la prueba, sin conectarse a WhatsApp.
 
 
+## Alojar el bot en Android
+
+La [app experimental de Android](android/README.md) empaqueta el bot para iniciar y detenerlo desde el teléfono.
+
+### Instalar con Termux (beta)
+
+El bot corre en el teléfono, se vincula con tu propio WhatsApp y guarda la sesión y los grupos habilitados en ese dispositivo. Para esta primera prueba usá un Android con Termux e Internet. Los archivos temporales de cada conversión se procesan en el teléfono. [Instalar Termux](https://github.com/termux/termux-app#installation)
+
+1. Guardá `ZtwoM-Termux-beta.zip` en **Descargas** con su nombre original. En Termux, ejecutá `termux-setup-storage` y permití el acceso a Descargas para copiar el paquete.
+2. Prepará el bot dentro de la carpeta privada de Termux. El instalador actualiza los paquetes de Termux antes de instalar las herramientas de conversión.
+
+   ```bash
+   pkg install -y unzip
+   mkdir -p "$HOME/ztwom-stickers"
+   unzip "$HOME/storage/downloads/ZtwoM-Termux-beta.zip" -d "$HOME/ztwom-stickers"
+   cd "$HOME/ztwom-stickers"
+   bash instalar-termux.sh
+   bash iniciar-termux.sh
+   ```
+
+3. Ingresá tu número de WhatsApp con código de país. Pasá a **WhatsApp → Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono** e ingresá el código que muestra Termux.
+4. Al ver `Bot conectado.`, enviá `/activar` en tu grupo de prueba. Mandá un ZIP pequeño de ZtwoM como documento y respondelo con `/importarstickers`.
+
+Para detener el bot, pulsá **Ctrl+C** en Termux. Para volver a abrirlo, ejecutá `cd ~/ztwom-stickers && bash iniciar-termux.sh`. La vinculación se conserva en `sesion_bot`. Mantené `.env` y `sesion_bot` dentro de Termux.
+
+En Termux podés ejecutar `node --test` para probar las conversiones con archivos de muestra sin conectarte a WhatsApp. La permanencia con pantalla apagada depende del teléfono y queda por comprobar en Android físico.
+
 ## Usar el bot desde iPhone o Android
 
-Con el bot conectado en la computadora, podés mandar desde WhatsApp móvil un video, un enlace compatible o un ZIP que ya tengas. Respondé al mensaje con el comando correspondiente. El procesamiento ocurre en la computadora.
+Con el bot conectado, podés mandar desde WhatsApp móvil un video, un enlace compatible o un ZIP que ya tengas. Respondé al mensaje con el comando correspondiente. El procesamiento ocurre en el equipo donde arrancaste el bot.
 
 La extensión sirve para obtener en lote los stickers que TikTok muestra en el chat de su versión web. La versión actual no tiene un exportador de favoritos de la aplicación móvil de TikTok.
 

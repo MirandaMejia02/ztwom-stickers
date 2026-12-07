@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application' version '8.11.1'
+}
+
+def abis = providers.gradleProperty('ztwomAbi').map { [it] }.getOrElse(['arm64-v8a', 'x86_64'])
+
+android {
+    namespace 'io.github.mirandamejia02.ztwom'
+    compileSdk 36
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId 'io.github.mirandamejia02.ztwom'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0-alpha'
+        ndk.abiFilters.addAll(abis)
+    }
+
+    sourceSets.main {
+        assets.srcDir layout.buildDirectory.dir('ztwom/assets')
+        jniLibs.srcDir layout.buildDirectory.dir('ztwom/jniLibs')
+    }
+
+    packaging.jniLibs {
+        useLegacyPackaging = true
+        keepDebugSymbols += '**/*.so'
+    }
+}
+
+tasks.named('preBuild') {
+    doFirst {
+        def bundle = layout.buildDirectory.file('ztwom/assets/bot.zip').get().asFile
+        def runtimes = layout.buildDirectory.dir('ztwom/jniLibs').get().asFile
+        def launchers = ['libztwom_node.so', 'libztwom_ffmpeg.so', 'libztwom_ffprobe.so']
+        if (!bundle.isFile() || !abis.every { abi -> launchers.every { new File(runtimes, "${abi}/${it}").isFile() } }) {
+            throw new GradleException('Primero ejecutá android/preparar-runtime.py.')
+        }
+    }
+}

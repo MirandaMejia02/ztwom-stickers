@@ -5,7 +5,8 @@ import { rm, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { AVISO_VIDEO_PESADO, empaquetarMP4, ErrorDeVideo, ffmpeg, guardarVideo, MAX_DOCUMENTO_BYTES, MAX_VIDEO_BYTES } from './media.js';
 
-const extractor = fileURLToPath(new URL('./.runtime/yt-dlp.exe', import.meta.url));
+const esWindows = process.platform === 'win32';
+const extractor = esWindows ? fileURLToPath(new URL('./.runtime/yt-dlp.exe', import.meta.url)) : 'yt-dlp';
 const hostsVideo = new Set(['tiktok.com', 'www.tiktok.com', 'm.tiktok.com']);
 const hostsCortos = new Set(['vm.tiktok.com', 'vt.tiktok.com']);
 const hostsX = new Set(['x.com', 'www.x.com', 'm.x.com', 'mobile.x.com',
@@ -62,7 +63,7 @@ async function resolverTikTok(url, signal) {
 }
 
 export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false, paraEnviar = false, original = false } = {}) {
-    if (!existsSync(extractor)) {
+    if (esWindows && !existsSync(extractor)) {
         throw new ErrorDeVideo('Falta preparar el descargador. Pedile al administrador que ejecute .\\preparar-runtime.ps1.');
     }
 
@@ -87,7 +88,8 @@ export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false,
     const orden = original ? ['-S', 'res,fps,quality,br'] : (paraEnviar ? ['-S', 'vcodec:h264,acodec:aac'] : []);
     // Un MP4 fragmentado se puede escribir en stdout y limitar por bytes antes de empaquetarlo para WhatsApp.
     const opcionesInstagram = urlInstagram ? [
-        '--ffmpeg-location', ffmpeg, '--merge-output-format', 'mp4', '--downloader', 'ffmpeg',
+        ...(esWindows ? ['--ffmpeg-location', ffmpeg] : []),
+        '--merge-output-format', 'mp4', '--downloader', 'ffmpeg',
         '--downloader-args', 'ffmpeg_i:-rw_timeout 12000000',
         '--downloader-args', 'ffmpeg_o:-f mp4 -movflags +frag_keyframe+empty_moov+default_base_moof',
     ] : [];

@@ -24,9 +24,10 @@ export const MAX_DOCUMENTO_BYTES = 2_000_000_000;
 const entradaLocal = ['-protocol_whitelist', 'file,pipe', '-f', 'mov', '-enable_drefs', '0'];
 
 const bin = fileURLToPath(new URL('./.runtime/ffmpeg/bin/', import.meta.url));
-export const ffmpeg = join(bin, 'ffmpeg.exe');
-export const ffprobe = join(bin, 'ffprobe.exe');
-if (!existsSync(ffmpeg) || !existsSync(ffprobe)) {
+const esWindows = process.platform === 'win32';
+export const ffmpeg = process.env.ZTWOM_FFMPEG ?? (esWindows ? join(bin, 'ffmpeg.exe') : 'ffmpeg');
+export const ffprobe = process.env.ZTWOM_FFPROBE ?? (esWindows ? join(bin, 'ffprobe.exe') : 'ffprobe');
+if (esWindows && (!existsSync(ffmpeg) || !existsSync(ffprobe))) {
     throw new Error('Faltan los binarios del bot. Ejecutá .\\preparar-runtime.ps1.');
 }
 
