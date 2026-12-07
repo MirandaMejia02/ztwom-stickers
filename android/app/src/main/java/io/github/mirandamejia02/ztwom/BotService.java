@@ -154,7 +154,12 @@ public final class BotService extends Service {
             pairingFailure = line;
             update(line, "");
         } else if (connected && line.startsWith("Android video: ")) {
-            String status = switch (line.substring("Android video: ".length())) {
+            String stage = line.substring("Android video: ".length());
+            if (stage.matches("error de envio \\((tiempo agotado|conexión al servidor|servidor multimedia|envío a WhatsApp|HTTP [45]\\d{2})\\)")) {
+                update("Conectado. Falló el sticker " + stage.substring("error de envio ".length()) + ".", "");
+                return;
+            }
+            String status = switch (stage) {
                 case "descarga" -> "Descargando video de WhatsApp…";
                 case "conversion" -> "Convirtiendo video…";
                 case "envio" -> "Enviando sticker…";
@@ -162,7 +167,6 @@ public final class BotService extends Service {
                 case "listo" -> "Conectado";
                 case "error de descarga" -> "Conectado. Falló la descarga del video.";
                 case "error de conversion" -> "Conectado. Falló la conversión.";
-                case "error de envio", "error de envio con audio" -> "Conectado. Falló el envío del sticker.";
                 default -> null;
             };
             if (status != null) update(status, "");
