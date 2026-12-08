@@ -1,17 +1,18 @@
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { open, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { convertirStickerImportado, ErrorDeVideo } from './media.js';
 
 export const COMANDO_IMPORTAR = '/importarstickers';
-export const MAX_ZIP_STICKERS = 25 * 1024 * 1024;
-export const AVISO_ZIP_GRANDE = 'Enviá un ZIP de hasta 25 MB.';
 export const AYUDA_IMPORTAR = 'Respondé al ZIP del exportador con /importarstickers, o enviá el ZIP con ese comando en el pie.';
+export const LIMITES_ZIP = { bytes: 25 * 1024 * 1024, stickers: 30, entradas: 120 };
+export const LIMITES_ZIP_ANDROID = { bytes: 100 * 1024 * 1024, stickers: 500, entradas: 1_000 };
+export const avisoZipGrande = limites => `Enviá un ZIP de hasta ${limites.bytes / 1024 ** 2} MB.`;
 
-const MAX_STICKERS = 30;
-const MAX_ENTRADAS = 120;
+const STICKERS_POR_TANDA = 30;
 const MAX_IMAGEN_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGEN_COMPRIMIDA_BYTES = MAX_IMAGEN_BYTES + 64 * 1024;
 const EXTENSIONES = new Set(['.webp', '.awebp', '.png', '.jpg', '.jpeg', '.gif', '.mp4']);
 
 function estructuraValida(condicion) {
@@ -26,62 +27,82 @@ function finDelDirectorio(zip) {
     estructuraValida(false);
 }
 
-function leerEntradas(zip) {
-    if (zip.length > MAX_ZIP_STICKERS) throw new ErrorDeVideo(AVISO_ZIP_GRANDE);
-    const fin = finDelDirectorio(zip);
-    const cantidad = zip.readUInt16LE(fin + 10);
-    const inicio = zip.readUInt32LE(fin + 16);
-    estructuraValida(zip.readUInt32LE(fin + 4) === 0 && zip.readUInt16LE(fin + 8) === cantidad &&
-        inicio + zip.readUInt32LE(fin + 12) === fin);
-    if (cantidad > MAX_ENTRADAS) throw new ErrorDeVideo('El ZIP contiene demasiados archivos. Exportá hasta 30 stickers por lote.');
+async function leerExacto(archivo, posicion, longitud) {
+    const buffer = Buffer.allocUnsafe(longitud);
+    let total = 0;
+    while (total < longitud) {
+        const { bytesRead } = await archivo.read(buffer, total, longitud - total, posicion + total);
+        estructuraValida(bytesRead > 0);
+        total += bytesRead;
+    }
+    return buffer;
+}
+
+async function leerEntradas(archivo, limites) {
+    const { size } = await archivo.stat();
+    if (size > limites.bytes) throw new ErrorDeVideo(avisoZipGrande(limites));
+    const posicionCola = Math.max(0, size - 22 - 65535);
+    const cola = await leerExacto(archivo, posicionCola, size - posicionCola);
+    const indiceFin = finDelDirectorio(cola);
+    const fin = posicionCola + indiceFin;
+    const cantidad = cola.readUInt16LE(indiceFin + 10);
+    const inicio = cola.readUInt32LE(indiceFin + 16);
+    estructuraValida(cola.readUInt32LE(indiceFin + 4) === 0 && cola.readUInt16LE(indiceFin + 8) === cantidad &&
+        inicio + cola.readUInt32LE(indiceFin + 12) === fin);
+    const avisoCantidad = `Exportá hasta ${limites.stickers} stickers por ZIP.`;
+    if (cantidad > limites.entradas) throw new ErrorDeVideo('El ZIP contiene demasiados archivos. ' + avisoCantidad);
 
     const entradas = [];
     let posicion = inicio;
     for (let i = 0; i < cantidad; i++) {
-        estructuraValida(posicion + 46 <= fin && zip.readUInt32LE(posicion) === 0x02014b50);
-        const largoNombre = zip.readUInt16LE(posicion + 28);
+        estructuraValida(posicion + 46 <= fin);
+        const registro = await leerExacto(archivo, posicion, 46);
+        estructuraValida(registro.readUInt32LE(0) === 0x02014b50);
+        const largoNombre = registro.readUInt16LE(28);
         const finNombre = posicion + 46 + largoNombre;
-        const siguiente = finNombre + zip.readUInt16LE(posicion + 30) + zip.readUInt16LE(posicion + 32);
-        estructuraValida(siguiente <= fin && zip.readUInt16LE(posicion + 34) === 0);
-        const nombre = zip.subarray(posicion + 46, finNombre);
+        const siguiente = finNombre + registro.readUInt16LE(30) + registro.readUInt16LE(32);
+        estructuraValida(siguiente <= fin && registro.readUInt16LE(34) === 0);
+        const nombre = await leerExacto(archivo, posicion + 46, largoNombre);
         const ruta = nombre.toString('utf8').replaceAll('\\', '/');
         const extension = extname(ruta).toLowerCase();
         if (EXTENSIONES.has(extension) && !ruta.split('/').some(parte => parte.startsWith('.') || parte === '__MACOSX')) {
             entradas.push({
                 nombre, extension,
-                flags: zip.readUInt16LE(posicion + 8),
-                metodo: zip.readUInt16LE(posicion + 10),
-                checksum: zip.readUInt32LE(posicion + 16),
-                comprimido: zip.readUInt32LE(posicion + 20),
-                bytes: zip.readUInt32LE(posicion + 24),
-                local: zip.readUInt32LE(posicion + 42),
+                flags: registro.readUInt16LE(8),
+                metodo: registro.readUInt16LE(10),
+                checksum: registro.readUInt32LE(16),
+                comprimido: registro.readUInt32LE(20),
+                bytes: registro.readUInt32LE(24),
+                local: registro.readUInt32LE(42),
             });
         }
         posicion = siguiente;
     }
     estructuraValida(posicion === fin);
     if (!entradas.length) throw new ErrorDeVideo('El ZIP no contiene stickers compatibles.');
-    if (entradas.length > MAX_STICKERS) throw new ErrorDeVideo('Exportá hasta 30 stickers por lote y volvé a intentarlo.');
-    if (entradas.reduce((total, entrada) => total + entrada.bytes, 0) > MAX_ZIP_STICKERS) {
-        throw new ErrorDeVideo('Las imágenes del ZIP superan los 25 MB al descomprimirse. Dividí el lote.');
+    if (entradas.length > limites.stickers) throw new ErrorDeVideo(avisoCantidad);
+    if (entradas.reduce((total, entrada) => total + entrada.bytes, 0) > limites.bytes) {
+        throw new ErrorDeVideo(`Las imágenes del ZIP superan los ${limites.bytes / 1024 ** 2} MB al descomprimirse. Dividí el archivo.`);
     }
     return { entradas, hasta: inicio };
 }
 
-function leerImagen(zip, entrada, hasta) {
+async function leerImagen(archivo, entrada, hasta) {
     const { local, flags, metodo, nombre, comprimido, bytes, checksum } = entrada;
-    estructuraValida(local + 30 <= hasta && zip.readUInt32LE(local) === 0x04034b50 &&
-        zip.readUInt16LE(local + 6) === flags && zip.readUInt16LE(local + 8) === metodo &&
-        zip.readUInt16LE(local + 26) === nombre.length);
+    estructuraValida(local + 30 <= hasta);
+    const cabecera = await leerExacto(archivo, local, 30);
+    estructuraValida(cabecera.readUInt32LE(0) === 0x04034b50 &&
+        cabecera.readUInt16LE(6) === flags && cabecera.readUInt16LE(8) === metodo &&
+        cabecera.readUInt16LE(26) === nombre.length);
     if ((flags & 1) || ![0, 8].includes(metodo)) {
         throw new ErrorDeVideo('Usá un ZIP sin contraseña, descargado con ZtwoM.');
     }
-    const finNombre = local + 30 + nombre.length;
-    const datos = finNombre + zip.readUInt16LE(local + 28);
-    estructuraValida(datos + comprimido <= hasta &&
-        zip.subarray(local + 30, finNombre).equals(nombre) && (metodo !== 0 || comprimido === bytes));
-    if (!bytes || bytes > MAX_IMAGEN_BYTES) return null;
-    const bloque = zip.subarray(datos, datos + comprimido);
+    const datos = local + 30 + nombre.length + cabecera.readUInt16LE(28);
+    estructuraValida(datos + comprimido <= hasta && (metodo !== 0 || comprimido === bytes));
+    const nombreLocal = await leerExacto(archivo, local + 30, nombre.length);
+    estructuraValida(nombreLocal.equals(nombre));
+    if (!bytes || bytes > MAX_IMAGEN_BYTES || comprimido > MAX_IMAGEN_COMPRIMIDA_BYTES) return null;
+    const bloque = await leerExacto(archivo, datos, comprimido);
     let imagen;
     try {
         imagen = metodo === 0 ? bloque : inflateRawSync(bloque, { maxOutputLength: bytes });
@@ -92,34 +113,43 @@ function leerImagen(zip, entrada, hasta) {
     return imagen;
 }
 
-export async function prepararLoteStickers(archivo, directorio) {
-    const zip = await readFile(archivo);
-    const { entradas, hasta } = leerEntradas(zip);
-    const stickers = [];
-    const vistos = new Set();
-    let duplicados = 0;
-    let omitidos = 0;
-    for (const registro of entradas) {
-        const imagen = leerImagen(zip, registro, hasta);
-        if (!imagen) {
-            omitidos++;
-            continue;
+export async function* prepararTandasStickers(ruta, directorio, limites, convertir = convertirStickerImportado) {
+    const archivo = await open(ruta, 'r');
+    try {
+        const { entradas, hasta } = await leerEntradas(archivo, limites);
+        const vistos = new Set();
+        const total = Math.ceil(entradas.length / STICKERS_POR_TANDA);
+        for (let numero = 1; numero <= total; numero++) {
+            const inicio = (numero - 1) * STICKERS_POR_TANDA;
+            const stickers = [];
+            let duplicados = 0;
+            let omitidos = 0;
+            for (const registro of entradas.slice(inicio, inicio + STICKERS_POR_TANDA)) {
+                const imagen = await leerImagen(archivo, registro, hasta);
+                if (!imagen) {
+                    omitidos++;
+                    continue;
+                }
+                const huella = createHash('sha256').update(imagen).digest('hex');
+                if (vistos.has(huella)) {
+                    duplicados++;
+                    continue;
+                }
+                vistos.add(huella);
+                const original = join(directorio, 'entrada' + registro.extension);
+                await writeFile(original, imagen);
+                try {
+                    stickers.push(await convertir(original, directorio, registro.extension, imagen));
+                } catch (error) {
+                    if (!(error instanceof ErrorDeVideo)) throw error;
+                    omitidos++;
+                } finally {
+                    await rm(original, { force: true });
+                }
+            }
+            yield { numero, total, stickers, duplicados, omitidos };
         }
-        const huella = createHash('sha256').update(imagen).digest('hex');
-        if (vistos.has(huella)) {
-            duplicados++;
-            continue;
-        }
-        vistos.add(huella);
-        const original = join(directorio, 'entrada' + registro.extension);
-        await writeFile(original, imagen);
-        try {
-            stickers.push(await convertirStickerImportado(original, directorio, registro.extension, imagen));
-        } catch (error) {
-            if (!(error instanceof ErrorDeVideo)) throw error;
-            omitidos++;
-        }
+    } finally {
+        await archivo.close();
     }
-    if (!stickers.length) throw new ErrorDeVideo('No pude convertir ningún sticker del ZIP.');
-    return { stickers, duplicados, omitidos };
 }

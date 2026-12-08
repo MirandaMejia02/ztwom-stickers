@@ -12,6 +12,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".ShareZipActivity" android:exported="true"
+            android:theme="@style/Theme.ZtwoM.Transfer" android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ztwom" android:host="whatsapp" android:path="/recibir-zip" />
+                <data android:scheme="ztwom" android:host="whatsapp" android:path="/enviar-zip" />
+            </intent-filter>
+        </activity>
+        <provider android:name=".SharedZipProvider" android:authorities="${applicationId}.zip"
+            android:exported="false" android:grantUriPermissions="true" />
         <service android:name=".BotService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Responde a comandos de WhatsApp mientras el usuario mantiene el bot activo" />

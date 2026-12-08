@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { access, copyFile, mkdtemp, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setImmediate as siguienteCiclo } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { proto } from '@whiskeysockets/baileys';
+import pino from 'pino';
+import { armarZip } from './extension/zip.js';
 import { cargarGrupos } from './grupos.js';
+import { prepararTandasStickers } from './lotes-stickers.js';
+import { ffmpeg } from './media.js';
 
 process.env.ZTWOM_ANDROID_MEDIA = '1';
-process.env.ZTWOM_WITHOUT_LINKS = '1';
+delete process.env.ZTWOM_WITHOUT_LINKS;
 const { crearFiltroEventosAndroid, crearProcesador } = await import('./bot.js');
 const propia = '15550001000@s.whatsapp.net';
 const propiaLid = '29990001000@lid';
@@ -14,7 +22,7 @@ const contacto = '15550002000@s.whatsapp.net';
 const contactoLid = '29990002000@lid';
 const grupo = '123456789012345678@g.us';
 
-async function preparar(t, opciones = {}) {
+async function preparar(t, opciones = {}, socket = {}) {
     const dir = await mkdtemp(join(tmpdir(), 'ztwom-chats-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
     const gruposPath = join(dir, 'grupos.json');
@@ -26,8 +34,9 @@ async function preparar(t, opciones = {}) {
         signalRepository: {
             lidMapping: { async getPNForLID(lid) { return lid === contactoLid ? contacto : null; } },
         },
-        logger: { warn() {} },
+        logger: pino({ level: 'silent' }),
         async sendMessage(jid, contenido) { respuestas.push({ jid, ...contenido }); },
+        ...socket,
     }, { adminJid: propia, chats, gruposPath, ...opciones });
     const enviar = (remoteJid, message, fromMe = true, id = 'comando', remoteJidAlt) => procesar({
         key: { remoteJid, fromMe, id, remoteJidAlt },
@@ -63,35 +72,276 @@ test('solo la cuenta vinculada activa dos chats y el mismo chat conserva un úni
     assert.deepEqual([...cargarGrupos(gruposPath).chats], [propia]);
 });
 
-test('el ZIP y los videos comparten un turno entre el chat privado y el grupo', async t => {
+test('el ZIP y los videos comparten un turno activo y un pedido en espera', async t => {
     const iniciado = Promise.withResolvers();
     const continuar = Promise.withResolvers();
+    const falloVideo = Promise.withResolvers();
     t.after(() => continuar.resolve());
-    let videos = 0;
-    const { enviar, respuestas } = await preparar(t, {
+    const videos = [];
+    const respuestas = [];
+    const { enviar } = await preparar(t, {
         chats: new Set([contacto, grupo]),
         async descargarZip(_, ruta) {
             iniciado.resolve();
             await continuar.promise;
             await writeFile(ruta, 'ZIP de prueba inválido');
         },
-        async descargar() { videos++; throw new Error('Descarga de prueba'); },
+        async descargar(msg) { videos.push(msg.key.id); throw new Error('Descarga de prueba'); },
+    }, {
+        async sendMessage(jid, contenido) {
+            respuestas.push({ jid, ...contenido });
+            if (contenido.text?.startsWith('No pude descargar el video')) falloVideo.resolve();
+        },
     });
     const zip = enviar(contactoLid, {
         documentMessage: { caption: '/importarstickers', fileName: 'prueba.zip' },
     }, false, 'zip');
     try {
         await iniciado.promise;
-        await enviar(grupo, { videoMessage: { caption: '/sticker' } });
-        assert.equal(videos, 0);
-        assert.match(respuestas.at(-1).text, /procesando otro pedido/);
+        await enviar(grupo, { videoMessage: { caption: '/sticker' } }, false, 'primero');
+        assert.match(respuestas.at(-1).text, /quedó en espera/);
+        await enviar(contactoLid, { videoMessage: { caption: '/stickersonido' } }, false, 'segundo');
+        assert.match(respuestas.at(-1).text, /Ya hay un pedido en espera/);
+        assert.deepEqual(videos, []);
     } finally {
         continuar.resolve();
         await zip;
     }
-    await enviar(contactoLid, { videoMessage: { caption: '/stickersonido' } }, false, 'video');
-    assert.equal(videos, 1);
-    assert.equal(respuestas.at(-1).jid, contactoLid);
+    await falloVideo.promise;
+    await siguienteCiclo();
+    assert.deepEqual(videos, ['primero']);
+    assert.equal(respuestas.at(-1).jid, grupo);
+});
+
+test('desactivar un chat cancela su pedido en espera aunque se vuelva a activar', async t => {
+    const iniciado = Promise.withResolvers();
+    const continuar = Promise.withResolvers();
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([contacto, grupo]),
+        async descargarZip(_, ruta) {
+            iniciado.resolve();
+            await continuar.promise;
+            await writeFile(ruta, 'ZIP inválido');
+        },
+        async descargar() { assert.fail('Se procesó un pedido cancelado'); },
+    });
+    const zip = enviar(grupo, { documentMessage: { caption: '/importarstickers', fileName: 'prueba.zip' } });
+    try {
+        await iniciado.promise;
+        await enviar(contacto, { videoMessage: { caption: '/sticker' } }, false, 'espera');
+        assert.match(respuestas.at(-1).text, /quedó en espera/);
+        await enviar(contacto, '/desactivar');
+        await enviar(contacto, '/activar');
+    } finally {
+        continuar.resolve();
+        await zip;
+    }
+    await siguienteCiclo();
+    assert.ok(respuestas.every(respuesta => respuesta.react?.key?.id !== 'espera'));
+});
+
+test('importa 232 stickers de un ZIP mayor de 25 MB en ocho tandas y omite duplicados', async t => {
+    const archivos = Array.from({ length: 232 }, (_, numero) => {
+        const bytes = Buffer.alloc(128 * 1024);
+        bytes.write(`imagen ${numero}`);
+        return { nombre: `sticker-${numero}.png`, bytes };
+    });
+    archivos.splice(35, 0, { ...archivos[0], nombre: 'duplicado.png' });
+    const zip = Buffer.from(await armarZip(archivos).arrayBuffer());
+    assert.ok(zip.length > 25 * 1024 * 1024);
+    let rutaZip;
+    const pausas = [];
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([grupo]),
+        async descargarZip(_, ruta) {
+            rutaZip = ruta;
+            await writeFile(ruta, zip);
+        },
+        prepararTandas: (ruta, directorio, limites) => prepararTandasStickers(
+            ruta, directorio, limites,
+            async (_archivo, _directorio, _extension, imagen) => ({
+                webpBuffer: Buffer.from(imagen.subarray(0, imagen.indexOf(0))), isAnimated: false,
+            }),
+        ),
+        async pausarEntreTandas() {
+            pausas.push(respuestas.filter(respuesta => respuesta.sticker).length);
+        },
+    });
+    await enviar(grupo, { documentMessage: { caption: '/importarstickers', fileName: 'todos.zip' } });
+    assert.deepEqual(pausas, [30, 59, 89, 119, 149, 179, 209]);
+    assert.deepEqual(respuestas.filter(respuesta => respuesta.sticker).map(respuesta => respuesta.sticker.toString()),
+        Array.from({ length: 232 }, (_, numero) => `imagen ${numero}`));
+    assert.equal(respuestas.filter(respuesta => respuesta.text?.startsWith('Tanda ')).length, 7);
+    assert.equal(respuestas.at(-2).text, 'Envié 232 stickers. Omití 1 duplicado.');
+    assert.equal(respuestas.at(-1).react.text, '✅');
+    await assert.rejects(access(rutaZip), { code: 'ENOENT' });
+});
+
+test('desactivar un chat durante una pausa cancela las tandas pendientes', async t => {
+    let preparadas = 0;
+    let rutaZip;
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([grupo]),
+        async descargarZip(_, ruta) { rutaZip = ruta; await writeFile(ruta, 'ZIP simulado'); },
+        async *prepararTandas() {
+            for (const numero of [1, 2]) {
+                preparadas++;
+                yield { numero, total: 2, stickers: [{ webpBuffer: Buffer.from('sticker') }], duplicados: 0, omitidos: 0 };
+            }
+        },
+        async pausarEntreTandas() { await enviar(grupo, '/desactivar'); },
+    });
+    await enviar(grupo, { documentMessage: { caption: '/importarstickers', fileName: 'todos.zip' } });
+    assert.equal(preparadas, 1);
+    assert.equal(respuestas.filter(respuesta => respuesta.sticker).length, 1);
+    assert.ok(respuestas.every(respuesta => respuesta.react?.text !== '✅'));
+    await assert.rejects(access(rutaZip), { code: 'ENOENT' });
+});
+
+test('rechaza más de 500 entradas compatibles antes de convertir o enviar', async t => {
+    const archivos = Array.from({ length: 501 }, (_, numero) => ({
+        nombre: `sticker-${numero}.png`, bytes: Buffer.from([numero % 256]),
+    }));
+    const zip = Buffer.from(await armarZip(archivos).arrayBuffer());
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([grupo]),
+        async descargarZip(_, ruta) { await writeFile(ruta, zip); },
+    });
+    await enviar(grupo, { documentMessage: { caption: '/importarstickers', fileName: 'todos.zip' } });
+    assert.match(respuestas.at(-1).text, /hasta 500 stickers/);
+    assert.ok(respuestas.every(respuesta => !respuesta.sticker));
+});
+
+test('Android descarga un enlace público y genera el sticker con su pista de audio', async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'ztwom-video-enlace-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const fuente = join(dir, 'prueba.mp4');
+    await promisify(execFile)(ffmpeg, [
+        '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=15',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '1',
+        '-c:v', 'libx264', '-c:a', 'aac', fuente,
+    ], { windowsHide: true });
+    const solicitudes = [];
+    const stickers = [];
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([grupo]),
+        async descargarEnlace(url, destino, opciones) {
+            solicitudes.push({ url, destino, ...opciones });
+            await copyFile(fuente, destino);
+        },
+    }, {
+        async waUploadToServer(_ruta, { mediaType }) {
+            return { mediaUrl: `https://mmg.whatsapp.net/${mediaType}`, directPath: `/${mediaType}` };
+        },
+        async relayMessage(jid, mensaje) {
+            assert.equal(jid, grupo);
+            const serializado = proto.Message.decode(proto.Message.encode(mensaje).finish());
+            stickers.push(serializado.audioStickerMessage.message.stickerMessage);
+        },
+    });
+    const tikTok = 'https://vt.tiktok.com/Ztest123/';
+    const instagram = 'https://www.instagram.com/reel/CDUMkliABpa/';
+    const x = 'https://x.com/ejemplo/status/1234567890123456789';
+    await enviar(grupo, tikTok, true, 'suelto');
+    assert.equal(solicitudes.length, 0);
+    for (const [indice, enlace] of [tikTok, instagram, x].entries()) {
+        await enviar(grupo, {
+            extendedTextMessage: {
+                text: '/descargar',
+                contextInfo: { stanzaId: 'enlace', quotedMessage: { conversation: enlace } },
+            },
+        }, true, `video-${indice}`);
+        assert.equal(respuestas.at(-2).mimetype, 'video/mp4');
+        assert.ok(respuestas.at(-2).video.url);
+        await enviar(grupo, `${enlace}\n/stickersonido`, true, `sticker-${indice}`);
+    }
+    assert.deepEqual(solicitudes.map(({ url, paraEnviar }) => [url, paraEnviar]),
+        [tikTok, instagram, x].flatMap(enlace => [[enlace, true], [enlace, false]]));
+    assert.ok(solicitudes.every(({ original, sinSonido }) => !original && !sinSonido));
+    assert.equal(stickers.length, 3);
+    for (const sticker of stickers) assert.equal(sticker.audioMessage.seconds, 1);
+    for (const { destino } of solicitudes) await assert.rejects(access(destino), { code: 'ENOENT' });
+});
+
+test('Android envía /descargar original como documento y comprueba el espacio antes de descargar', async t => {
+    const tikTok = 'https://vt.tiktok.com/Ztest123/';
+    let libre = 1024 * 1024;
+    let tamano = 30 * 1024 * 1024;
+    let descargas = 0;
+    let temporal;
+    const respuestas = [];
+    const documentos = [];
+    const { enviar } = await preparar(t, {
+        chats: new Set([contacto]),
+        espacioLibre: async () => libre,
+        async descargarEnlace(enlace, ruta, opciones) {
+            assert.equal(enlace, tikTok);
+            assert.deepEqual(opciones, { sinSonido: false, paraEnviar: true, original: true });
+            temporal = ruta;
+            descargas++;
+            await writeFile(ruta, '');
+            await truncate(ruta, tamano);
+        },
+    }, {
+        async sendMessage(jid, contenido) {
+            assert.equal(jid, contacto);
+            respuestas.push(contenido);
+            if (contenido.document) documentos.push({
+                nombre: contenido.fileName,
+                tipo: contenido.mimetype,
+                bytes: (await stat(contenido.document.url)).size,
+            });
+        },
+    });
+    await enviar(contacto, `${tikTok}\n/descargar original`, false, 'sin-espacio');
+    assert.match(respuestas.at(-1).text, /201 MB libres/);
+    assert.equal(descargas, 0);
+
+    libre = 250 * 1024 * 1024;
+    await enviar(contacto, `${tikTok}\n/descargar original`, false, 'original');
+    assert.deepEqual(documentos, [{ nombre: 'TikTok.mp4', tipo: 'video/mp4', bytes: tamano }]);
+    assert.equal(respuestas.at(-1).react.text, '✅');
+    await assert.rejects(access(temporal), { code: 'ENOENT' });
+
+    tamano = 100 * 1024 * 1024 + 1;
+    await enviar(contacto, `/descargar original ${tikTok}`, false, 'grande');
+    assert.match(respuestas.at(-1).text, /límite de 100 MB/);
+    assert.equal(documentos.length, 1);
+    await assert.rejects(access(temporal), { code: 'ENOENT' });
+});
+
+test('Android entrega una foto pública de Instagram como imagen, documento o sticker fijo', async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'ztwom-foto-instagram-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const fuente = join(dir, 'foto.jpg');
+    await promisify(execFile)(ffmpeg, [
+        '-v', 'error', '-f', 'lavfi', '-i', 'color=teal:size=64x48', '-frames:v', '1', fuente,
+    ], { windowsHide: true });
+    const enlace = 'https://www.instagram.com/p/InstagramFoto/';
+    const rutas = [];
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([contacto]),
+        espacioLibre: async () => 250 * 1024 * 1024,
+        async descargarEnlace(url, archivo, opciones) {
+            assert.equal(url, enlace);
+            assert.ok(opciones.paraEnviar || opciones.sinSonido);
+            const foto = archivo + '.jpg';
+            rutas.push(foto);
+            await copyFile(fuente, foto);
+            return { foto: { url: foto, mimetype: 'image/jpeg', fileName: 'Instagram.jpg' } };
+        },
+    });
+
+    await enviar(contacto, `${enlace}\n/descargar`, false, 'imagen');
+    assert.equal(respuestas.at(-2).image?.url, rutas[0]);
+    assert.equal(respuestas.at(-2).mimetype, 'image/jpeg');
+    await enviar(contacto, `/descargar original ${enlace}`, false, 'documento');
+    assert.equal(respuestas.at(-2).document?.url, rutas[1]);
+    assert.equal(respuestas.at(-2).fileName, 'Instagram.jpg');
+    await enviar(contacto, `${enlace}\n/sticker`, false, 'sticker');
+    assert.ok(Buffer.isBuffer(respuestas.at(-2).sticker));
+    assert.equal(respuestas.at(-2).isAnimated, false);
+    for (const ruta of rutas) await assert.rejects(access(ruta), { code: 'ENOENT' });
 });
 
 test('los grupos anteriores al límite mantienen su orden y se pueden desactivar', async t => {
@@ -129,6 +379,8 @@ test('recupera comandos recientes de los dos participantes sin repetirlos ni act
     assert.equal(filtrar('append', mensaje('viejo', true, '/sticker', actual - 121)), false);
     assert.equal(filtrar('append', mensaje('control', true, '/activar')), false);
     assert.equal(filtrar('append', mensaje('charla', false, 'hola')), false);
+    assert.equal(filtrar('append', mensaje('descarga', false, '/descargar https://vt.tiktok.com/Ztest123/')), true);
+    assert.equal(filtrar('append', mensaje('sticker-url', false, 'https://vt.tiktok.com/Ztest123/ /stickersonido')), true);
     assert.equal(filtrar('notify', mensaje('nuevo', false, '/stickersonido')), true);
 });
 

@@ -1,6 +1,7 @@
 import baileys, {
     Browsers,
     DisconnectReason,
+    proto,
 } from '@whiskeysockets/baileys';
 import { createInterface } from 'node:readline/promises';
 import { join } from 'node:path';
@@ -49,21 +50,34 @@ async function iniciarBot() {
         logger,
         browser: Browsers.windows('Chrome'),
         syncFullHistory: false,
-        ...(perfilMovil ? { keepAliveIntervalMs: 20_000 } : {}),
+        ...(perfilMovil ? {
+            keepAliveIntervalMs: 20_000,
+            // Baileys uses RECENT to decide whether to hold live events for its initial history sync.
+            shouldSyncHistoryMessage: ({ syncType }) =>
+                syncType !== proto.HistorySync.HistorySyncType.RECENT &&
+                syncType !== proto.HistorySync.HistorySyncType.FULL,
+        } : {}),
     });
-    const procesar = crearProcesador(sock, { adminJid, chats, gruposPath, sinAuto });
-
     let codigoSolicitado = false;
     let codigoMostrado = false;
     let guardado = Promise.resolve();
     let disponible = false;
+    let pendientesRecibidos = false;
+    let listoAnunciado = false;
+    const procesar = crearProcesador(sock, { adminJid, chats, gruposPath, sinAuto, hayConexion: () => disponible });
     const pendientesAndroid = [];
     sock.ev.on('creds.update', () => {
         guardado = guardado.then(saveCreds).catch(error => {
             console.error('Error al guardar la sesión de WhatsApp:', error.code ?? 'error de escritura');
         });
     });
-    sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, isNewLogin }) => {
+    function anunciarListoAndroid() {
+        if (disponible && pendientesRecibidos && !listoAnunciado) {
+            listoAnunciado = true;
+            console.log('Bot conectado.');
+        }
+    }
+    sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, isNewLogin, receivedPendingNotifications }) => {
         if (qr && solicitarCodigo && !codigoSolicitado) {
             codigoSolicitado = true;
             try {
@@ -82,11 +96,17 @@ async function iniciarBot() {
             qrcode.generate(qr, { small: true });
         }
         if (isNewLogin) console.log('WhatsApp aceptó la vinculación. Abriendo la sesión…');
+        if (perfilMovil && receivedPendingNotifications) pendientesRecibidos = true;
         if (connection === 'open') {
-            console.log('Bot conectado.');
             disponible = true;
-            if (perfilMovil) void responderAndroid(pendientesAndroid.splice(0));
+            if (perfilMovil) {
+                if (!pendientesRecibidos) console.log('Bot sincronizando pendientes.');
+                void responderAndroid(pendientesAndroid.splice(0));
+            } else {
+                console.log('Bot conectado.');
+            }
         }
+        if (perfilMovil && connection !== 'close') anunciarListoAndroid();
         if (connection !== 'close') return;
         disponible = false;
         pendientesAndroid.length = 0;
@@ -128,6 +148,10 @@ async function iniciarBot() {
             return;
         }
         if (disponible) {
+            if (type === 'notify') {
+                pendientesRecibidos = true;
+                anunciarListoAndroid();
+            }
             await responderAndroid(messages.map(msg => ({ type, msg })));
         } else if (type === 'append' || type === 'notify') {
             for (const msg of messages) {

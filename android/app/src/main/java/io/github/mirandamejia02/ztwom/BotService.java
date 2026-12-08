@@ -6,16 +6,20 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.os.Build;
 import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -33,6 +37,7 @@ public final class BotService extends Service {
     private String connectionFailure;
     private String pairingFailure;
     private boolean connected;
+    private long startedAt;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -55,6 +60,7 @@ public final class BotService extends Service {
             return START_NOT_STICKY;
         }
         state = new State("Iniciando…", "", true);
+        startedAt = SystemClock.elapsedRealtime();
         worker = new Thread(() -> runBot(number), "ztwom-bot");
         worker.start();
         return START_NOT_STICKY;
@@ -70,6 +76,9 @@ public final class BotService extends Service {
                 return;
             }
             File runtime = new File(getCodeCacheDir(), "motor");
+            if (!new File(runtime, ".preparado").isFile() && !stopRequested) {
+                update("Preparando el motor por primera vez…", "");
+            }
             unpackBot(runtime);
             if (stopRequested) return;
             File data = new File(getNoBackupFilesDir(), number);
@@ -88,12 +97,18 @@ public final class BotService extends Service {
             environment.put("HOME", data.getPath());
             environment.put("ZTWOM_FFMPEG", new File(nativeDir, "libztwom_ffmpeg.so").getPath());
             environment.put("ZTWOM_FFPROBE", new File(nativeDir, "libztwom_ffprobe.so").getPath());
-            environment.put("ZTWOM_WITHOUT_LINKS", "1");
+            File pythonHome = new File(runtime, "python");
+            environment.put("ZTWOM_PYTHON", new File(nativeDir, "libztwom_python.so").getPath());
+            environment.put("ZTWOM_YTDLP", new File(runtime, "yt-dlp").getPath());
+            environment.put("PYTHONHOME", pythonHome.getPath());
+            environment.put("SSL_CERT_FILE", new File(pythonHome, "cert.pem").getPath());
             environment.put("ZTWOM_ANDROID_MEDIA", "1");
 
             Process running;
             synchronized (processLock) {
                 if (stopRequested) return;
+                update("Conectando con WhatsApp…", "");
+                android.util.Log.i("ZtwoM", "Motor preparado en " + (SystemClock.elapsedRealtime() - startedAt) + " ms");
                 running = command.start();
                 process = running;
             }
@@ -140,14 +155,20 @@ public final class BotService extends Service {
                 update("Vinculá WhatsApp", code);
             }
         } else if (line.equals("Bot conectado.")) {
+            if (!connected) {
+                android.util.Log.i("ZtwoM", "WhatsApp listo en " + (SystemClock.elapsedRealtime() - startedAt) + " ms");
+            }
             connected = true;
             connectionFailure = null;
             pairingFailure = null;
             update("Conectado", "");
+        } else if (line.equals("Bot sincronizando pendientes.")) {
+            update("Recibiendo mensajes pendientes de WhatsApp…", "");
         } else if (line.startsWith("WhatsApp aceptó")) {
             update("Abriendo la sesión…", "");
         } else if (line.equals("Reconectando con WhatsApp.")) {
             connected = false;
+            startedAt = SystemClock.elapsedRealtime();
             update("Reconectando con WhatsApp…", "");
         } else if (line.matches("WhatsApp cerró la conexión( antes de mostrar el código)?( \\(\\d{3}\\))?\\.")) {
             connected = false;
@@ -163,12 +184,16 @@ public final class BotService extends Service {
                 return;
             }
             String status = switch (stage) {
-                case "descarga" -> "Descargando video de WhatsApp…";
+                case "descarga" -> "Descargando video…";
+                case "envio de video" -> "Enviando video a WhatsApp…";
+                case "envio de foto" -> "Enviando foto a WhatsApp…";
                 case "conversion" -> "Convirtiendo video…";
                 case "envio" -> "Enviando sticker…";
                 case "envio con audio" -> "Enviando sticker con audio…";
                 case "listo" -> "Conectado";
                 case "error de descarga" -> "Conectado. Falló la descarga del video.";
+                case "error de envio de video" -> "Conectado. Falló el envío del video.";
+                case "error de envio de foto" -> "Conectado. Falló el envío de la foto.";
                 case "error de conversion" -> "Conectado. Falló la conversión.";
                 default -> null;
             };
@@ -180,8 +205,22 @@ public final class BotService extends Service {
         File marker = new File(runtime, ".preparado");
         if (marker.isFile()) return;
         Files.createDirectories(runtime.toPath());
+        var assets = Arrays.asList(getAssets().list(""));
+        String python = Arrays.stream(Build.SUPPORTED_ABIS)
+            .map(abi -> "python-" + abi + ".zip")
+            .filter(assets::contains)
+            .findFirst()
+            .orElseThrow(() -> new IOException("Falta el descargador para este dispositivo."));
+        unpackArchive(runtime, "bot.zip");
+        if (stopRequested) return;
+        unpackArchive(runtime, python);
+        if (stopRequested) return;
+        Files.createFile(marker.toPath());
+    }
+
+    private void unpackArchive(File runtime, String asset) throws IOException {
         byte[] buffer = new byte[64 * 1024];
-        try (var zip = new ZipInputStream(getAssets().open("bot.zip"))) {
+        try (var zip = new ZipInputStream(new BufferedInputStream(getAssets().open(asset), buffer.length))) {
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
                 if (entry.isDirectory()) continue;
                 var destination = runtime.toPath().resolve(entry.getName()).normalize();
@@ -193,7 +232,6 @@ public final class BotService extends Service {
                 if (stopRequested) return;
             }
         }
-        Files.createFile(marker.toPath());
     }
 
     private void requestStop() {

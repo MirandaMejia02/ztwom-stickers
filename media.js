@@ -276,7 +276,7 @@ const FORMATOS_IMPORTABLES = new Map([
     ['.mp4', entradaLocal],
 ]);
 
-export async function convertirStickerImportado(archivo, directorio, extension, original) {
+export async function convertirStickerImportado(archivo, directorio, extension, original, { fijo = false } = {}) {
     try {
         const esWebp = extension === '.webp' || extension === '.awebp';
         const duraciones = esWebp ? readWebpChunks(original)
@@ -299,7 +299,7 @@ export async function convertirStickerImportado(archivo, directorio, extension, 
         const segundos = duraciones.length
             ? duraciones.reduce((total, ms) => total + ms, 0) / 1000
             : Number(video.duration) || Number(format?.duration);
-        const animado = duraciones.length > 1 || ((extension === '.gif' || extension === '.mp4') && segundos > 0.15);
+        const animado = !fijo && (duraciones.length > 1 || ((extension === '.gif' || extension === '.mp4') && segundos > 0.15));
         if (animado) {
             const [cuadros, intervalo] = video.avg_frame_rate?.split('/').map(Number) ?? [];
             const tasa = duraciones.length && segundos > 0 ? duraciones.length / segundos : cuadros / intervalo;

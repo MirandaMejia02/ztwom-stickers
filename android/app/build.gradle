@@ -16,13 +16,14 @@ android {
         applicationId 'io.github.mirandamejia02.ztwom'
         minSdk 26
         targetSdk 36
-        versionCode 7
-        versionName '0.1.6-alpha'
+        versionCode 14
+        versionName '0.1.13-alpha'
         ndk.abiFilters.addAll(abis)
     }
 
     sourceSets.main {
         assets.srcDir layout.buildDirectory.dir('ztwom/assets')
+        abis.each { abi -> assets.srcDir layout.buildDirectory.dir("ztwom/pythonAssets/${abi}") }
         jniLibs.srcDir layout.buildDirectory.dir('ztwom/jniLibs')
     }
 
@@ -36,8 +37,11 @@ tasks.named('preBuild') {
     doFirst {
         def bundle = layout.buildDirectory.file('ztwom/assets/bot.zip').get().asFile
         def runtimes = layout.buildDirectory.dir('ztwom/jniLibs').get().asFile
-        def launchers = ['libztwom_node.so', 'libztwom_ffmpeg.so', 'libztwom_ffprobe.so']
-        if (!bundle.isFile() || !abis.every { abi -> launchers.every { new File(runtimes, "${abi}/${it}").isFile() } }) {
+        def launchers = ['libztwom_node.so', 'libztwom_ffmpeg.so', 'libztwom_ffprobe.so', 'libztwom_python.so']
+        if (!bundle.isFile() || !abis.every { abi ->
+            layout.buildDirectory.file("ztwom/pythonAssets/${abi}/python-${abi}.zip").get().asFile.isFile() &&
+                launchers.every { new File(runtimes, "${abi}/${it}").isFile() }
+        }) {
             throw new GradleException('Primero ejecutá android/preparar-runtime.py.')
         }
     }

@@ -19,7 +19,13 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "android" / "app" / "build" / "ztwom"
 CACHE = ROOT / "android" / "app" / "build" / "runtime-cache"
 LOCK = ROOT / "android" / "runtime-lock.json"
-COMMANDS = {"node": "libztwom_node.so", "ffmpeg": "libztwom_ffmpeg.so", "ffprobe": "libztwom_ffprobe.so"}
+PYTHON = "python3.14"
+YTDLP_VERSION = "2026.12.06"
+YTDLP_SHA256 = "72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d"
+COMMANDS = {
+    "node": "libztwom_node.so", "ffmpeg": "libztwom_ffmpeg.so", "ffprobe": "libztwom_ffprobe.so",
+    PYTHON: "libztwom_python.so",
+}
 SYSTEM = {
     "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libvulkan.so",
     "libOpenSLES.so", "libaaudio.so", "libmediandk.so", "libEGL.so", "libGLESv2.so",
@@ -64,6 +70,7 @@ def select_packages(arch):
     include("ffmpeg")
     # Algunas bibliotecas de FFmpeg cargan libcurl sin declararla en Depends.
     include("libcurl")
+    include("python")
     return [{
         "name": name, "version": packages[name]["Version"], "file": packages[name]["Filename"],
         "sha256": packages[name]["SHA256"],
@@ -94,16 +101,23 @@ def read_package(package):
         path.write_bytes(payload)
     executables = {}
     notices = {}
+    python_files = {}
     with tarfile.open(fileobj=BytesIO(deb_data(payload)), mode="r:*") as data:
         for member in data:
             member_path = PurePosixPath(member.name)
+            if member.isreg() and f"/lib/{PYTHON}/" in member.name:
+                entry = member.name.split(f"/lib/{PYTHON}/", 1)[1]
+                if member_path.suffix in (".py", ".so") and entry.split("/")[0] not in ("test", "idlelib", "tkinter"):
+                    python_files[f"python/lib/{PYTHON}/{entry}"] = data.extractfile(member).read()
+            if member.isreg() and member.name.endswith("/etc/tls/cert.pem"):
+                python_files["python/cert.pem"] = data.extractfile(member).read()
             if member.isreg() and "/share/doc/" in member.name and re.match(r"(?i)(license|copying|copyright)", member_path.name):
                 notices[member.name.split("/share/doc/", 1)[1]] = data.extractfile(member).read()
             if member_path.parent.name == "bin" and member_path.name in COMMANDS:
                 executables[member_path.name] = data.extractfile(member).read()
             if member_path.parent.name == "lib" and re.fullmatch(r"lib[^/]+\.so(?:\.[\w.-]+)?", member_path.name):
                 executables[member_path.name] = data.extractfile(member).read()
-    return executables, notices
+    return executables, notices, python_files
 
 
 def apk_name(name):
@@ -116,10 +130,12 @@ def apk_name(name):
 def prepare_abi(abi, packages):
     binaries = {}
     notices = {}
+    python_files = {}
     with ThreadPoolExecutor(max_workers=10) as pool:
-        for files, licenses in pool.map(read_package, packages):
+        for files, licenses, python in pool.map(read_package, packages):
             binaries.update(files)
             notices.update(licenses)
+            python_files.update(python)
 
     output = OUTPUT / "jniLibs" / abi
     output.mkdir(parents=True, exist_ok=True)
@@ -131,7 +147,10 @@ def prepare_abi(abi, packages):
         used.add(name)
         if name not in binaries:
             raise ValueError(f"{abi}: {parent} necesita {name}, ausente en los paquetes fijados")
-        contents = bytearray(binaries[name])
+        (output / apk_name(name)).write_bytes(rewrite_elf(name, binaries[name]))
+
+    def rewrite_elf(name, binary):
+        contents = bytearray(binary)
         elf = ELFFile(BytesIO(contents))
         strings = elf.get_section_by_name(".dynstr")
         dynamic = elf.get_section_by_name(".dynamic")
@@ -152,15 +171,40 @@ def prepare_abi(abi, packages):
                 raise ValueError(f"El nuevo nombre ELF tiene otro largo: {original}")
             position = strings["sh_offset"] + tag.entry.d_val
             contents[position:position + len(renamed)] = renamed.encode("ascii")
-        (output / apk_name(name)).write_bytes(contents)
+        return contents
 
     for command in COMMANDS:
         install(command)
+    if not python_files or "python/cert.pem" not in python_files:
+        raise ValueError(f"{abi}: faltan la biblioteca estándar de Python o los certificados")
+    python_assets = OUTPUT / "pythonAssets" / abi
+    python_assets.mkdir(parents=True, exist_ok=True)
+    with ZipFile(python_assets / f"python-{abi}.zip", "w", ZIP_DEFLATED) as archive:
+        for path, content in sorted(python_files.items()):
+            if path.endswith(".so"):
+                content = rewrite_elf(path, content)
+            archive.writestr(path, content)
     print(f"{abi}: {len(used)} binarios", flush=True)
     with ZipFile(OUTPUT / "assets" / f"licencias-{abi}.zip", "w", ZIP_DEFLATED) as archive:
         for path, content in sorted(notices.items()):
             archive.writestr(path, content)
         archive.writestr("termux-packages.json", json.dumps(packages, indent=2))
+
+
+def read_ytdlp():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    path = CACHE / f"yt-dlp-{YTDLP_VERSION}"
+    if path.is_file():
+        payload = path.read_bytes()
+    else:
+        url = f"https://github.com/yt-dlp/yt-dlp/releases/download/{YTDLP_VERSION}/yt-dlp"
+        with urlopen(url, timeout=30) as response:
+            payload = response.read()
+    if hashlib.sha256(payload).hexdigest() != YTDLP_SHA256:
+        raise ValueError(f"SHA-256 incorrecto para {path.name}")
+    if not path.is_file():
+        path.write_bytes(payload)
+    return payload
 
 
 def ajustar_baileys_android(path, data):
@@ -244,6 +288,7 @@ def pack_bot():
     with ZipFile(assets / "bot.zip", "w", ZIP_DEFLATED) as archive:
         for name in BOT:
             archive.write(ROOT / name, name)
+        archive.writestr("yt-dlp", read_ytdlp())
         for entry in sorted(dependencies.rglob("*")):
             relative = entry.relative_to(dependencies)
             if not entry.is_file() or ".bin" in relative.parts or entry.suffix in (".node", ".dll"):
