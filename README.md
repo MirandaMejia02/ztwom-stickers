@@ -20,6 +20,21 @@ La conversión de video admite tramos de hasta 45 segundos. Los tramos cortos y 
 
 La extensión toma los stickers que ya están cargados en la conversación abierta. Para incluir mensajes anteriores, desplazate por el chat y pulsá **Buscar stickers** en la pestaña del exportador. Cada persona usa su cuenta de TikTok y su propia sesión del bot de WhatsApp.
 
+## Exportar stickers desde el teléfono
+
+### Safari en iPhone
+
+1. Generá `ZtwoM-Safari.user.js` con `node preparar-userscript.mjs`. Copiá el archivo a la carpeta elegida en [Userscripts](https://apps.apple.com/sv/app/userscripts/id1463298887). Si ya había otra versión, reemplazala.
+2. Activá la extensión Userscripts para TikTok Web en Safari, recargá **Mensajes** y abrí un chat con los stickers cargados. Si TikTok no muestra **Mensajes**, probá **Solicitar sitio web de escritorio**. [Guía de Userscripts para iOS](https://github.com/quoid/userscripts#ios-ipados)
+3. Tocá **ZtwoM**, elegí los stickers y pulsá **Preparar ZIP**. Si Safari permite compartir el archivo, usá **Enviar ZIP a WhatsApp** y confirmá la cantidad. En el menú de iOS, elegí WhatsApp y el chat. **Cancelar** descarta el ZIP preparado. **Descargar ZIP** lo guarda para compartirlo manualmente.
+
+### Firefox en Android
+
+1. Generá `ZtwoM-Android.user.js` con `node preparar-userscript.mjs --android`. Cargalo en [Tampermonkey para Firefox](https://addons.mozilla.org/android/addon/tampermonkey/) y abrí un chat en **Mensajes** de TikTok Web.
+2. Seleccioná los stickers y tocá **Preparar ZIP**. **Enviar ZIP a WhatsApp** pasa el ZIP a la app de ZtwoM 0.1.12 o posterior en el mismo teléfono. Revisá la selección en ZtwoM y elegí **Enviar** para abrir WhatsApp o **Cancelar** para descartar el temporal. También podés usar **Descargar ZIP**. [Guía de Android](android/README.md)
+
+Para convertir un ZIP que ya mandaste a un chat habilitado, respondé al documento con `/importarstickers`.
+
 ## Instalar el bot en Windows x64
 
 1. Copiá `.env.example` a `.env` y completá `WA_ADMIN_NUMBER` con el número administrador y su código de país, solo con dígitos. En PowerShell, ejecutá estos comandos desde la carpeta del proyecto.

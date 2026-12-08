@@ -10,6 +10,8 @@ node_modules/
 *.log
 *.zip
 *.wastickers
+ZtwoM-Safari.user.js
+ZtwoM-Android.user.js
 /android/.gradle/
 /android/**/build/
 /android/local.properties

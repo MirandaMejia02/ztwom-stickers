@@ -1,0 +1,33 @@
+@media (max-width: 480px) {
+  #stickers { grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); }
+}
+#ztwom-abrir {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(76px, calc(env(safe-area-inset-bottom) + 64px));
+  z-index: 2147483647;
+}
+dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100% - 24px));
+  max-height: 88dvh;
+  border: 1px solid #444e65;
+  border-radius: 14px;
+  padding: 16px;
+  background: #151720;
+  color: #f0f2fa;
+}
+dialog::backdrop { background: #080a0dd9; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+h1 { font-size: clamp(20px, 6vw, 32px); }
+footer {
+  position: sticky;
+  bottom: -16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #151720;
+  padding: 12px 0;
+}
+footer a { padding: 9px 4px; color: #9fe7be; }
