@@ -12,7 +12,7 @@ const ejecutar = promisify(execFile);
 const opciones = { windowsHide: true, timeout: 30_000 };
 const SEGUNDOS_CALIDAD_CORTA = 6;
 const SEGUNDOS_PERFIL_CORTO = 8;
-const SEGUNDOS_ANIMACION_LOOP = 10;
+export const SEGUNDOS_ANIMACION_LOOP = 10;
 const FPS_MAX_STICKER = 30;
 export const MAX_SEGUNDOS = 45;
 const MAX_WEBP_CON_SONIDO_BYTES = 900_000;
@@ -233,7 +233,7 @@ export async function prepararVideoParaWhatsApp(archivo) {
 
 export async function convertirVideo(input, directorio, inicioSegundos = 0, {
     original = false, loop = false, repetir = false, maxima = false, finSegundos, audioConAnimacion = false,
-    sinSonido = false, perfilMovil = false,
+    sinSonido = false, perfilMovil = false, segundosCiclo = SEGUNDOS_ANIMACION_LOOP,
 } = {}) {
     const { video, tieneAudio, duracion } = await inspeccionarVideo(input);
     if (!sinSonido && !tieneAudio) {
@@ -252,7 +252,7 @@ export async function convertirVideo(input, directorio, inicioSegundos = 0, {
     }
     const segundos = Math.min(disponibles, (finSegundos ?? duracion) - inicioSegundos,
         maxima ? SEGUNDOS_CALIDAD_CORTA : MAX_SEGUNDOS);
-    const segundosAnimados = loop ? Math.min(segundos, SEGUNDOS_ANIMACION_LOOP) : segundos;
+    const segundosAnimados = loop ? Math.min(segundos, segundosCiclo) : segundos;
     const entrada = [...entradaLocal, '-ss', String(inicioSegundos), '-i', input];
     const emojis = [sinSonido ? '🎬' : '🔊'];
     const meta = buildWhatsAppStickerMeta({ packName: 'Stickers', publisher: 'ZtwoM', emojis });

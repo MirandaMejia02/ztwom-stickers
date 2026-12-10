@@ -283,24 +283,30 @@ test('loop congela el último cuadro y repetir mantiene el bucle con el audio de
     const volumen = Number(/mean_volume:\s*([-\d.]+) dB/.exec(stderr)?.[1]);
     assert.ok(volumen > -40);
 
-    await procesar({
-        key: { remoteJid: grupo, participant: adminJid, id: 'REPETIR' },
-        message: { videoMessage: { caption: '/stickersonido repetir 0:03' } },
-    });
-    assert.deepEqual(reacciones, ['⌛️', '✅', '⌛️', '✅']);
-    const webpEnBucle = await descifrar('sticker', sticker.mediaKey);
-    const bloquesEnBucle = readWebpChunks(webpEnBucle);
-    const cicloMs = bloquesEnBucle.filter(c => c.fourcc === 'ANMF')
-        .reduce((ms, c) => ms + c.data.readUIntLE(12, 3), 0);
-    assert.equal(bloquesEnBucle.find(c => c.fourcc === 'ANIM').data.readUInt16LE(4), 0);
-    assert.ok(Math.abs(cicloMs - 10_000) < 100);
-    assert.ok(webpEnBucle.length <= 1_250_000);
-    assert.equal(sticker.audioMessage.seconds, 45);
-    await writeFile(audio, await descifrar('audio', sticker.audioMessage.mediaKey));
-    const { stdout: duracionAudio } = await ejecutar(ffprobe, [
-        '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', audio,
-    ], { windowsHide: true });
-    assert.ok(Math.abs(Number(duracionAudio) - 45) < 0.1);
+    for (const [comando, duracionCicloMs] of [
+        ['/stickersonido repetir 0:03', 10_000],
+        ['/stickersonido repetir ciclo=7 0:03', 7_000],
+    ]) {
+        reacciones.length = 0;
+        await procesar({
+            key: { remoteJid: grupo, participant: adminJid, id: `REPETIR-${duracionCicloMs}` },
+            message: { videoMessage: { caption: comando } },
+        });
+        assert.deepEqual(reacciones, ['⌛️', '✅']);
+        const webpEnBucle = await descifrar('sticker', sticker.mediaKey);
+        const bloquesEnBucle = readWebpChunks(webpEnBucle);
+        const cicloMs = bloquesEnBucle.filter(c => c.fourcc === 'ANMF')
+            .reduce((ms, c) => ms + c.data.readUIntLE(12, 3), 0);
+        assert.equal(bloquesEnBucle.find(c => c.fourcc === 'ANIM').data.readUInt16LE(4), 0);
+        assert.ok(Math.abs(cicloMs - duracionCicloMs) < 100);
+        assert.ok(webpEnBucle.length <= 1_250_000);
+        assert.equal(sticker.audioMessage.seconds, 45);
+        await writeFile(audio, await descifrar('audio', sticker.audioMessage.mediaKey));
+        const { stdout: duracionAudio } = await ejecutar(ffprobe, [
+            '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', audio,
+        ], { windowsHide: true });
+        assert.ok(Math.abs(Number(duracionAudio) - 45) < 0.1);
+    }
 });
 
 test('explica cómo adjuntar un video o corregir el inicio antes de descargar', async () => {
@@ -434,11 +440,19 @@ test('interpreta recortes avanzados y rechaza indicaciones ambiguas', () => {
     assert.equal(leer('avanzado que solo me reproduzca seis segundos').opciones.finSegundos, 6);
     assert.equal(leer('avanzado calidad máxima').opciones.maxima, true);
     assert.equal(leer('loop 0:00-0:10').opciones.finSegundos, 10);
+    assert.equal(leer('repetir ciclo=7').opciones.segundosCiclo, 7);
+    const repetir = leer('repetir ciclo=7 0:05-0:25');
+    assert.equal(repetir.inicio, 5);
+    assert.equal(repetir.opciones.finSegundos, 25);
+    assert.equal(repetir.opciones.segundosCiclo, 7);
+    assert.equal(leer('repetir 0:05-0:25 ciclo=10').opciones.segundosCiclo, 10);
     for (const texto of [
         'avanzado', 'avanzado inicio=7 fin=3', 'avanzado inicio=3 fin=3',
         'avanzado 0:00-0:46', 'avanzado del segundo 3 al 7 y audio de 2 segundos',
         'avanzado primeros 8 segundos fin=10', 'avanzado inicio=3 fin=7 audio=2',
         'avanzado recortá por ahí',
+        'ciclo=7', 'loop ciclo=7', 'repetir ciclo=0', 'repetir ciclo=11',
+        'repetir ciclo=texto', 'repetir ciclo=7 ciclo=8',
     ]) {
         assert.equal(leer(texto), null, texto);
     }

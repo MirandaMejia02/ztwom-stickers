@@ -66,6 +66,8 @@ Usá `/stickersonido loop` para mostrar hasta diez segundos de movimiento con el
 
 Usá `/stickersonido repetir` para que los primeros diez segundos queden en bucle mientras el audio sigue hasta el final del recorte, hasta 45 segundos. Podés combinarlo con un inicio o un tramo, por ejemplo `/stickersonido repetir 0:05-0:25`.
 
+Con `/stickersonido repetir ciclo=7` podés elegir cuántos segundos de imagen se repiten, de 1 a 10. El audio sigue de corrido. Por ejemplo, `/stickersonido repetir ciclo=7 0:05-0:25` repite la imagen desde el segundo 5 hasta el 12 y reproduce el audio desde el 5 hasta el 25.
+
 Con el automático encendido, pegá un enlace público de TikTok como único texto del mensaje para pedir el sticker. También podés responder al enlace con `/stickersonido original` o usar un comando como `/stickersonido loop 0:04 https://www.tiktok.com/@scout2015/video/6718335390845095173`. El bot usa la versión de reproducción del video con audio, excluye las descargas marcadas con marca de agua y aplica el mismo límite de 25 MB al archivo de entrada. Para agregar TikTok a una instalación existente, ejecutá `.\preparar-runtime.ps1` y reiniciá el bot.
 
 Podés pegar el enlace arriba y escribir el comando abajo en el mismo mensaje. También podés editar el mensaje del enlace para agregarle un comando. Si mandás el comando aparte, el bot usa tu último enlace de ese grupo durante 15 minutos. Para elegir un enlace anterior, respondé a ese mensaje.

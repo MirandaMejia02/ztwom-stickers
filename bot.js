@@ -98,6 +98,7 @@ function ayudaGrupo(automatico) {
         '/sticker — sticker animado mudo.',
         '/stickersonido — sticker animado con audio.',
         'Usá calidad, máxima, loop o repetir para cambiar el resultado.',
+        '/stickersonido repetir ciclo=7 — repite 7 segundos de imagen con el audio corrido.',
         'Para recortar, elegí el inicio y el fin en formato minutos:segundos. Por ejemplo, /stickersonido 0:04-0:11 toma del segundo 4 al 11.',
         '',
         ...(aceptaEnlaces ? [
