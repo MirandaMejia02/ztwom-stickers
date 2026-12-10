@@ -2,6 +2,16 @@
 
 Proyecto personal, gratuito y de código abierto. Exporta stickers que aparecen en una conversación de TikTok Web y los convierte en stickers de WhatsApp. El bot se ejecuta en tu propio equipo.
 
+## Uso responsable
+
+ZtwoM es un proyecto independiente pensado para uso personal y recreativo. Usalo en chats y grupos donde tengas autorización y respetá la privacidad de quienes participan.
+
+- Descargá, convertí y compartí únicamente material propio, de dominio público o que tengas permiso o licencia para usar de esa forma. Antes de descargar o compartir una publicación pública, verificá que el uso esté autorizado. Abstente de descargar o distribuir contenido ilegal o que infrinja derechos de autor.
+- Evitá las descargas automatizadas en volumen, los envíos masivos no solicitados y el spam. Cumplí los [Términos del servicio de WhatsApp](https://www.whatsapp.com/legal/terms-of-service) y las condiciones de las demás plataformas que uses con ZtwoM.
+- La vinculación se realiza mediante Baileys, una integración no oficial. WhatsApp advierte que vincular una cuenta mediante aplicaciones o sitios no oficiales puede causar una suspensión temporal o permanente. [Ayuda de WhatsApp sobre dispositivos vinculados](https://faq.whatsapp.com/378279804439436/)
+
+Instalá y usá ZtwoM bajo tu propia responsabilidad. Cada usuario responde por su cuenta, sus solicitudes y los archivos que descarga o comparte. WhatsApp decide las restricciones que aplica a tu cuenta. El software se distribuye tal cual, con la limitación de responsabilidad de la [licencia MIT](LICENSE), en la medida permitida por la ley aplicable.
+
 ## Funciones
 
 - La extensión de Brave y Chrome permite seleccionar stickers del chat de TikTok y guardarlos en un solo ZIP.
@@ -103,14 +113,10 @@ Con el bot conectado, podés mandar desde WhatsApp móvil un video, un enlace co
 
 La extensión sirve para obtener en lote los stickers que TikTok muestra en el chat de su versión web. La versión actual no tiene un exportador de favoritos de la aplicación móvil de TikTok.
 
-## Uso responsable
-
-Usá el proyecto en tus chats y grupos autorizados. Compartí contenido propio o que tengas permiso de usar, respetá la privacidad de otras personas y las condiciones de las plataformas. Evitá el spam y los envíos no solicitados.
-
 ## Dependencias y licencia
 
 El bot se conecta mediante [Baileys](https://github.com/WhiskeySockets/Baileys) y usa [wa-sound-sticker](https://github.com/alkhrzmy/wa-sound-sticker), [Pino](https://github.com/pinojs/pino) y [qrcode-terminal](https://github.com/gtanner/qrcode-terminal). El instalador descarga Node.js, FFmpeg, FFprobe y yt-dlp. Las dependencias y herramientas se instalan por separado y cada una conserva su licencia.
 
-Este es un proyecto independiente. El acceso mediante Baileys depende de la compatibilidad con WhatsApp Web.
+El acceso mediante Baileys depende de la compatibilidad con WhatsApp Web.
 
 El código se publica bajo la [licencia MIT](LICENSE). Podés usarlo, modificarlo y compartirlo conservando el aviso de copyright y el texto de la licencia.
