@@ -62,7 +62,7 @@ function sostenerUltimoCuadro(webp, duracionMs) {
     ultimo.data.writeUIntLE(Math.max(1, duracionMs - inicioUltimoMs), 12, 3);
 }
 
-async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { original, loop, sinSonido }) {
+async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { original, loop, sinSonido, perfilMovil }) {
     const fpsPorDuracion = (maximo, cuadros) => Math.min(maximo, Math.floor(cuadros / segundos));
     const ajustesCortos = [
         { fps: FPS_MAX_STICKER, calidad: 48, detalle: 512 },
@@ -118,13 +118,24 @@ async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { orig
         { fps: 8, calidad: 16, detalle: 224 },
         { fps: 5, calidad: 13, detalle: 176 },
     ];
-    const ajustes = loop ? ajustesLoop : (esCorto
+    const ajustesMoviles = [
+        sinSonido
+            ? { fps: fpsPorDuracion(20, 225), calidad: 28, detalle: 256 }
+            : { fps: fpsPorDuracion(24, 240), calidad: 36, detalle: 320 },
+        { fps: fpsPorDuracion(16, 175), calidad: 24, detalle: 224 },
+        { fps: fpsPorDuracion(12, 130), calidad: 19, detalle: 192 },
+        { fps: fpsPorDuracion(8, 92), calidad: 15, detalle: 160 },
+        { fps: 4, calidad: 10, detalle: 112, suavizar: true },
+        { fps: 1, calidad: 8, detalle: 96, suavizar: true },
+    ];
+    const rapido = perfilMovil && !original && !loop;
+    const ajustes = rapido ? ajustesMoviles : loop ? ajustesLoop : (esCorto
         ? (original ? ajustesCalidadCorta : ajustesCortos)
         : (original ? ajustesCalidadLarga : ajustesLargos));
     const encuadreCompleto = original || loop;
     const maxBytes = sinSonido ? MAX_WEBP_MUDO_BYTES
         : (encuadreCompleto ? MAX_WEBP_ORIGINAL_BYTES : MAX_WEBP_CON_SONIDO_BYTES);
-    if (sinSonido) {
+    if (sinSonido && !rapido) {
         ajustes.push(
             { fps: 4, calidad: 9, detalle: 112, suavizar: true },
             { fps: 2, calidad: 8, detalle: 96, suavizar: true },
@@ -147,6 +158,7 @@ async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { orig
         } else {
             filtros.push(`scale=${detalle}:${detalle}:force_original_aspect_ratio=increase:flags=area`,
                 `crop=${detalle}:${detalle}`);
+            if (rapido && suavizar) filtros.push('gblur=sigma=1.2');
             if (detalle < 512) filtros.push('scale=512:512:flags=bilinear');
             filtros.push('setsar=1');
         }
@@ -155,7 +167,8 @@ async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { orig
             '-nostdin', '-v', 'error', '-y', ...entrada,
             '-t', String(segundos), '-map', '0:v:0', '-an',
             '-vf', filtros.join(','),
-            '-c:v', 'libwebp_anim', '-loop', '0', '-compression_level', '5', '-quality', String(calidad), output,
+            '-c:v', 'libwebp_anim', '-loop', '0', '-compression_level', rapido ? '2' : '5',
+            '-quality', String(calidad), output,
         ], opcionesVideo);
         const webp = injectWhatsAppExif(await readFile(output), meta, {
             forceAnimatedDurationMs: Math.round(segundos * 1000),
@@ -165,25 +178,40 @@ async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { orig
     throw new ErrorDeVideo('No pude reducir la animación al tamaño de un sticker. Probá con un video más corto.');
 }
 
-async function inspeccionarVideo(input) {
+async function inspeccionarVideo(input, signal) {
     const { stdout } = await ejecutar(ffprobe, [
         '-v', 'error', ...entradaLocal, '-show_entries',
-        'stream=codec_type,duration,avg_frame_rate:format=duration', '-of', 'json', input,
-    ], opciones);
+        'stream=codec_type,codec_name,pix_fmt,duration,avg_frame_rate:format=duration', '-of', 'json', input,
+    ], { ...opciones, signal });
     const { streams, format } = JSON.parse(stdout);
     const video = streams.find(stream => stream.codec_type === 'video');
     if (!video) throw new ErrorDeVideo('El archivo no contiene video.');
+    const audio = streams.find(stream => stream.codec_type === 'audio');
     return {
         video,
-        tieneAudio: streams.some(stream => stream.codec_type === 'audio'),
+        audio,
+        tieneAudio: Boolean(audio),
         duracion: Number(video.duration) || Number(format.duration),
     };
 }
 
-export async function empaquetarMP4(entrada, salida, signal) {
+export async function empaquetarMP4(entrada, salida, signal, { compatibleWhatsApp = false } = {}) {
+    let codecs = ['-c', 'copy'];
+    if (compatibleWhatsApp) {
+        const { video, audio } = await inspeccionarVideo(entrada, signal);
+        const videoCompatible = video.codec_name === 'h264' && video.pix_fmt === 'yuv420p';
+        const convertirAudio = audio && audio.codec_name !== 'aac';
+        codecs = [
+            ...(videoCompatible ? ['-c:v', 'copy'] : [
+                '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+                '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
+            ]),
+            '-c:a', convertirAudio ? 'aac' : 'copy',
+        ];
+    }
     await ejecutar(ffmpeg, [
         '-nostdin', '-v', 'error', '-y', ...entradaLocal, '-i', entrada,
-        '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', salida,
+        '-map', '0:v:0', '-map', '0:a:0?', ...codecs, '-movflags', '+faststart', salida,
     ], { ...opciones, timeout: 120_000, signal });
 }
 
@@ -205,7 +233,7 @@ export async function prepararVideoParaWhatsApp(archivo) {
 
 export async function convertirVideo(input, directorio, inicioSegundos = 0, {
     original = false, loop = false, repetir = false, maxima = false, finSegundos, audioConAnimacion = false,
-    sinSonido = false,
+    sinSonido = false, perfilMovil = false,
 } = {}) {
     const { video, tieneAudio, duracion } = await inspeccionarVideo(input);
     if (!sinSonido && !tieneAudio) {
@@ -230,7 +258,7 @@ export async function convertirVideo(input, directorio, inicioSegundos = 0, {
     const meta = buildWhatsAppStickerMeta({ packName: 'Stickers', publisher: 'ZtwoM', emojis });
     const webpBuffer = await generarSticker(
         entrada, join(directorio, 'sticker.webp'), segundosAnimados, fpsOrigen, meta,
-        { original: original || maxima, loop: loop && !maxima, sinSonido },
+        { original: original || maxima, loop: loop && !maxima, sinSonido, perfilMovil },
     );
     const sticker = { webpBuffer, width: 512, height: 512, isAnimated: true, emojis };
     if (sinSonido) return sticker;
@@ -263,7 +291,7 @@ const FORMATOS_IMPORTABLES = new Map([
     ['.mp4', entradaLocal],
 ]);
 
-export async function convertirStickerImportado(archivo, directorio, extension, original) {
+export async function convertirStickerImportado(archivo, directorio, extension, original, { fijo = false } = {}) {
     try {
         const esWebp = extension === '.webp' || extension === '.awebp';
         const duraciones = esWebp ? readWebpChunks(original)
@@ -286,7 +314,7 @@ export async function convertirStickerImportado(archivo, directorio, extension, 
         const segundos = duraciones.length
             ? duraciones.reduce((total, ms) => total + ms, 0) / 1000
             : Number(video.duration) || Number(format?.duration);
-        const animado = duraciones.length > 1 || ((extension === '.gif' || extension === '.mp4') && segundos > 0.15);
+        const animado = !fijo && (duraciones.length > 1 || ((extension === '.gif' || extension === '.mp4') && segundos > 0.15));
         if (animado) {
             const [cuadros, intervalo] = video.avg_frame_rate?.split('/').map(Number) ?? [];
             const tasa = duraciones.length && segundos > 0 ? duraciones.length / segundos : cuadros / intervalo;

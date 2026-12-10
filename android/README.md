@@ -8,10 +8,36 @@ Antes de vincular tu cuenta, leé las [normas de uso responsable](../README.md#u
 
 1. Instalá el APK de prueba en un dispositivo de 64 bits. Cuando Android lo pida, autorizá la instalación desde la app con la que abriste el APK.
 2. Abrí ZtwoM, ingresá tu número con código de país y tocá **Iniciar bot**. Cuando aparezca el código, ingresalo en **WhatsApp → Dispositivos vinculados → Vincular con el número de teléfono**.
-3. Cuando ZtwoM diga **Conectado**, usá `/activar` en un grupo de prueba. Respondé a un ZIP con `/importarstickers` o a un video adjunto con `/stickersonido`.
+3. Cuando ZtwoM diga **Conectado**, escribí `/activar` desde la cuenta vinculada, en el chat contigo mismo, en un chat de dos personas o en un grupo. Respondé a un ZIP con `/importarstickers` o a un video adjunto con `/stickersonido`. Los participantes de un chat activado pueden usar los comandos y ven el resultado en ese chat.
 4. Probá que responda con la pantalla bloqueada y después de cambiar entre Wi-Fi y datos móviles. Para detenerlo, usá **Detener bot** en la app o en su notificación.
 
-La primera versión del APK procesa videos adjuntos y lotes ZIP. La descarga por enlaces queda pendiente para el APK. Android puede suspender el servicio según el fabricante y su configuración de batería.
+El APK admite dos chats activos, procesa un pedido de multimedia a la vez y guarda un segundo pedido en espera. El bot avisa cuando lo pone en cola y lo inicia automáticamente al liberar el turno. Usá `/desactivar` en un chat para liberar un cupo y cancelar su pedido pendiente. La espera se guarda en memoria durante la conexión. Android puede suspender el servicio según el fabricante y su configuración de batería.
+
+Al recuperar la conexión, el bot puede atender comandos de multimedia y `/ayuda` recibidos en los últimos dos minutos mientras ZtwoM estaba iniciado. La activación y desactivación de chats requiere un comando recibido en vivo.
+
+En el primer arranque después de instalar o actualizar, ZtwoM prepara el motor local. Después muestra el estado de la conexión y avisa con **Conectado** cuando ya puede atender comandos. En Android se omite la espera por el historial reciente. Los mensajes pendientes que envía WhatsApp se siguen recibiendo.
+
+## Usar enlaces públicos
+
+Pegá un enlace a un video público de TikTok, Instagram, X o Facebook y escribí el comando en la línea de abajo. También podés responder al enlace con el comando. `/descargar` envía el MP4 completo hasta 25 MB, `/sticker` crea un sticker mudo y `/stickersonido` conserva la pista de audio disponible. Para Facebook se admiten enlaces de videos, Reels y enlaces cortos de video.
+
+`/descargar original` envía el MP4 como documento, hasta 100 MB. Requiere 201 MB libres antes de empezar para el archivo y la copia temporal que se usa para prepararlo y enviarlo. El procesamiento corre en el teléfono y los archivos de trabajo se eliminan al terminar.
+
+Con una publicación pública de Instagram que contiene una foto, usá `/descargar` para recibir la imagen, `/descargar original` para recibirla como documento o `/sticker` para convertirla en sticker fijo. El bot usa la imagen completa cuando Instagram la ofrece y avisa si solo encuentra una vista previa recortada.
+
+Para TikTok, el bot descarta formatos identificados con marca de agua. Indica si TikTok solo ofreció formatos marcados, si se detectó el límite de tamaño o si falló la conexión.
+
+## Importar un ZIP grande
+
+`/importarstickers` acepta hasta 500 stickers y 100 MB por ZIP, incluidos hasta 100 MB de archivos compatibles al descomprimirlos. El bot lee el ZIP por partes, envía tandas de hasta 30 stickers y pausa 10 segundos entre tandas enviadas. Omite duplicados en todo el ZIP, informa el progreso en el mismo chat y elimina los temporales del bot al terminar. Durante la importación hay un solo turno de multimedia. Si desactivás el chat, el bot deja de enviar stickers.
+
+## Enviar un ZIP desde el exportador
+
+Desde ZtwoM 0.1.12, usá el userscript de Android 1.1.4 para preparar el ZIP en Firefox, tocá **Enviar ZIP a WhatsApp** y aceptá abrir ZtwoM si Firefox te lo pregunta. El ZIP se transfiere dentro del teléfono.
+
+En ZtwoM, revisá cuántos stickers están seleccionados y desmarcá los que querás excluir. **Enviar** abre WhatsApp o WhatsApp Business con el ZIP de esa selección para que elijás el chat. **Cancelar** descarta el archivo temporal. Para empezar de nuevo, prepará otro ZIP desde el exportador.
+
+**Descargar ZIP** sigue disponible en Firefox para guardarlo y mandarlo manualmente. Si querés convertir en stickers un ZIP que ya mandaste al chat, respondé al documento con `/importarstickers`.
 
 ## Compilar el APK de prueba
 
@@ -24,6 +50,6 @@ python android/preparar-runtime.py
 ./android/gradlew -p android assembleDebug
 ```
 
-El APK se genera en `android/app/build/outputs/apk/debug/app-debug.apk`. `runtime-lock.json` fija las versiones y huellas SHA-256 de los paquetes de Termux que forman el motor local para ARM64 y x86-64. `--refresh-lock` actualiza ese inventario. El código de ZtwoM usa MIT. El APK empaqueta dependencias con sus propias licencias, incluidos Node.js y FFmpeg de Termux. Antes de distribuir el APK públicamente, reuní el código fuente correspondiente, parches y configuración de compilación de esos binarios y publicalos según sus licencias.
+El APK se genera en `android/app/build/outputs/apk/debug/app-debug.apk`. `runtime-lock.json` fija las versiones y huellas SHA-256 de los paquetes de Termux que forman el motor local para ARM64 y x86-64. `--refresh-lock` actualiza ese inventario. El APK incluye Node.js, FFmpeg, Python y la versión de yt-dlp fijada con SHA-256 en `preparar-runtime.py`. El código de ZtwoM usa MIT. Antes de distribuir el APK públicamente, reuní el código fuente correspondiente, parches y configuración de compilación de esos binarios y publicalos según sus licencias.
 
 Para generar solo la variante del teléfono, agregá `--abi arm64-v8a` al comando de Python y `-PztwomAbi=arm64-v8a` al comando de Gradle.

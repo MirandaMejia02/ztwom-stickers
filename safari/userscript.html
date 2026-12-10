@@ -1,0 +1,19 @@
+<button id="ztwom-abrir" class="principal" type="button">ZtwoM</button>
+<dialog aria-labelledby="titulo">
+  <header>
+    <h1 id="titulo">Exportar stickers</h1>
+    <form method="dialog">
+      <button type="submit">Cerrar</button>
+    </form>
+  </header>
+  <p id="estado" role="status" aria-live="polite"></p>
+  <div id="stickers" aria-label="Stickers del chat"></div>
+  <footer>
+    <button id="exportar" class="principal" type="button" disabled>Preparar ZIP</button>
+    <button id="compartir" type="button" hidden>Enviar ZIP a WhatsApp</button>
+    <button id="cancelar-envio" type="button" hidden>Cancelar</button>
+    <button id="confirmar-envio" class="principal" type="button" hidden>Enviar</button>
+    <a id="descargar" hidden>Descargar ZIP</a>
+    <a id="enviar-whatsapp" href="ztwom://whatsapp/enviar-zip" hidden>Enviar ZIP a WhatsApp</a>
+  </footer>
+</dialog>

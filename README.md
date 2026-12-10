@@ -17,7 +17,7 @@ Instalá y usá ZtwoM bajo tu propia responsabilidad. Cada usuario responde por 
 - La extensión de Brave y Chrome permite seleccionar stickers del chat de TikTok y guardarlos en un solo ZIP.
 - `/importarstickers` convierte ese ZIP en stickers de WhatsApp. Mantiene los fijos y las animaciones mudas y omite duplicados.
 - `/sticker` y `/stickersonido` convierten videos en stickers con o sin sonido. Admiten recortes y modos de calidad y bucle.
-- `/descargar` y `/descargar original` recuperan videos desde enlaces públicos compatibles de TikTok, X o Instagram.
+- `/descargar` y `/descargar original` recuperan videos desde enlaces públicos compatibles de TikTok, X, Instagram o Facebook.
 - `/activar`, `/desactivar` y `/auto` permiten al administrador elegir dónde y cuándo responde el bot. `/ayuda` muestra los comandos del grupo.
 
 La conversión de video admite tramos de hasta 45 segundos. Los tramos cortos y los bucles pueden llegar a 30 fotogramas por segundo, según el video y el tamaño. El modo `máxima` toma hasta seis segundos con el encuadre completo.
@@ -29,6 +29,21 @@ La conversión de video admite tramos de hasta 45 segundos. Los tramos cortos y 
 3. Con el bot instalado y conectado, mandá ese ZIP como documento a un grupo activado y respondelo con `/importarstickers`. El bot manda cada sticker en el mismo chat. WhatsApp permite guardar los stickers recibidos en un paquete y compartirlo.
 
 La extensión toma los stickers que ya están cargados en la conversación abierta. Para incluir mensajes anteriores, desplazate por el chat y pulsá **Buscar stickers** en la pestaña del exportador. Cada persona usa su cuenta de TikTok y su propia sesión del bot de WhatsApp.
+
+## Exportar stickers desde el teléfono
+
+### Safari en iPhone
+
+1. Generá `ZtwoM-Safari.user.js` con `node preparar-userscript.mjs`. Copiá el archivo a la carpeta elegida en [Userscripts](https://apps.apple.com/sv/app/userscripts/id1463298887). Si ya había otra versión, reemplazala.
+2. Activá la extensión Userscripts para TikTok Web en Safari, recargá **Mensajes** y abrí un chat con los stickers cargados. Si TikTok no muestra **Mensajes**, probá **Solicitar sitio web de escritorio**. [Guía de Userscripts para iOS](https://github.com/quoid/userscripts#ios-ipados)
+3. Tocá **ZtwoM**, elegí los stickers y pulsá **Preparar ZIP**. Si Safari permite compartir el archivo, usá **Enviar ZIP a WhatsApp** y confirmá la cantidad. En el menú de iOS, elegí WhatsApp y el chat. **Cancelar** descarta el ZIP preparado. **Descargar ZIP** lo guarda para compartirlo manualmente.
+
+### Firefox en Android
+
+1. Generá `ZtwoM-Android.user.js` con `node preparar-userscript.mjs --android`. Cargalo en [Tampermonkey para Firefox](https://addons.mozilla.org/android/addon/tampermonkey/) y abrí un chat en **Mensajes** de TikTok Web.
+2. Seleccioná los stickers y tocá **Preparar ZIP**. **Enviar ZIP a WhatsApp** pasa el ZIP a la app de ZtwoM 0.1.12 o posterior en el mismo teléfono. Revisá la selección en ZtwoM y elegí **Enviar** para abrir WhatsApp o **Cancelar** para descartar el temporal. También podés usar **Descargar ZIP**. [Guía de Android](android/README.md)
+
+Para convertir un ZIP que ya mandaste a un chat habilitado, respondé al documento con `/importarstickers`.
 
 ## Instalar el bot en Windows x64
 
@@ -55,9 +70,9 @@ Con el automático encendido, pegá un enlace público de TikTok como único tex
 
 Podés pegar el enlace arriba y escribir el comando abajo en el mismo mensaje. También podés editar el mensaje del enlace para agregarle un comando. Si mandás el comando aparte, el bot usa tu último enlace de ese grupo durante 15 minutos. Para elegir un enlace anterior, respondé a ese mensaje.
 
-Usá `/descargar` junto a un enlace público de TikTok, X o Instagram, o respondé al enlace con ese comando, para que el bot mande el MP4 completo al mismo grupo de WhatsApp. El límite es de 25 MB. Para TikTok, el bot busca la versión sin marca de agua. Los enlaces de X y los Reels o publicaciones de video de Instagram esperan el comando de descarga.
+Usá `/descargar` junto a un enlace público de TikTok, X, Instagram o Facebook, o respondé al enlace con ese comando, para que el bot mande el MP4 completo al mismo grupo de WhatsApp. El límite es de 25 MB. Para TikTok, el bot busca la versión sin marca de agua. Los enlaces de X y los Reels o publicaciones de video de Instagram esperan el comando de descarga. Para videos y Reels públicos de Facebook, también podés usar `/sticker` o `/stickersonido`.
 
-Usá `/descargar original` para recibir como documento el MP4 de mayor calidad que ofrezca TikTok, X o Instagram. Cuando Instagram ofrece las pistas por separado, el bot reúne el video y el audio sin recomprimir. El modo original admite videos de más de dos minutos y usa el límite de 2 GB de los documentos de WhatsApp. Procesa una descarga original a la vez mientras descarga y sube el archivo.
+Usá `/descargar original` para recibir como documento el MP4 de mayor calidad que ofrezca TikTok, X, Instagram o Facebook. Cuando Instagram o Facebook ofrecen las pistas por separado, el bot reúne el video y el audio sin recomprimir. En Windows el modo original admite videos de más de dos minutos y hasta 2 GB. En Android el límite es de 100 MB. El bot procesa una descarga original a la vez mientras descarga y sube el archivo.
 
 El modo avanzado aplica las indicaciones a un solo sticker. Usalo en el pie de un video, al responder a un video o junto a un TikTok.
 
