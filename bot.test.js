@@ -487,13 +487,14 @@ test('sincroniza el audio con los recortes de 4, 6 y 10 segundos', async () => {
     }
 });
 
-test('acepta el enlace arriba del comando, sigue el enlace propio y procesa ediciones explícitas', async () => {
+test('convierte enlaces explícitos de TikTok y X con sonido y pide origen si falta', async () => {
     const solicitudes = [];
     const descargas = [];
     const avisos = [];
     const otroGrupo = '123456789012345679@g.us';
     const enlace = 'https://vt.tiktok.com/ZShoQLQwM/';
     const otro = 'https://www.tiktok.com/@scout2015/video/6718335390845095173';
+    const x = 'https://x.com/ejemplo/status/2130737302947385655/video/1?s=46';
     const procesar = crearProcesador({
         user: { id: cuentaBot },
         logger: pino({ level: 'silent' }),
@@ -526,23 +527,31 @@ test('acepta el enlace arriba del comando, sigue el enlace propio y procesa edic
     await enviar('OTRO_USUARIO', { conversation: '/stickersonido maxima' }, { participant: '15550000003@s.whatsapp.net' });
     await enviar('OTRO_GRUPO', { conversation: '/stickersonido maxima' }, { remoteJid: otroGrupo });
     await enviar('VACIO', { conversation: '/stickersonido avanzado' });
-    await enviar('INVERTIDO', { conversation: '/stickersonido avanzado desde el segundo 4 hasta el segundo 2' });
+    await enviar('INVERTIDO', { conversation: `/stickersonido avanzado desde el segundo 4 hasta el segundo 2 ${enlace}` });
     await enviar('SEPARADO', { conversation: '/stickersonido avanzado primeros tres segundos en bucle' });
     await enviar('SIN_COMANDO', { editedMessage: { message: { conversation: otro } } });
     await enviar('PEGADO', {
         editedMessage: { message: { extendedTextMessage: { text: `${otro}\n/stickersonido avanzado del segundo 1 al 5` } } },
     });
     await enviar('VIDEO', { videoMessage: { caption: '/stickersonido avanzado del segundo 1 al 3' } });
-    assert.deepEqual(descargas, [enlace, enlace, otro, 'video']);
-    assert.deepEqual(solicitudes, [['PEGADO', 2], ['SEPARADO', 3], ['PEGADO', 4], ['VIDEO', 2]]);
-    assert.equal(avisos.length, 3);
+    await enviar('X_DIRECTO', { extendedTextMessage: { text: `${x}\n/stickersonido repetir 0:01-0:04` } });
+    await enviar('SIN_REFERENCIA', { conversation: '/stickersonido' });
+    await enviar('X_CITADO', { extendedTextMessage: {
+        text: '/stickersonido 0:00-0:02',
+        contextInfo: { stanzaId: 'X_DIRECTO', quotedMessage: { conversation: x } },
+    } });
+    assert.deepEqual(descargas, [enlace, otro, 'video', enlaceX(x).href, enlaceX(x).href]);
+    assert.deepEqual(solicitudes, [['PEGADO', 2], ['PEGADO', 4], ['VIDEO', 2], ['X_DIRECTO', 3], ['X_CITADO', 2]]);
+    assert.equal(avisos.length, 5);
     assert.ok(avisos.slice(0, 2).every(aviso => aviso.startsWith('Por favor, respondé al video')));
-    assert.match(avisos.at(-1), /El final debe ir después del inicio/);
+    assert.match(avisos[2], /El final debe ir después del inicio/);
+    assert.ok(avisos.slice(3).every(aviso => aviso.includes('junto al comando o responder al enlace')));
 });
 
-test('/sticker entrega un sticker animado nativo tanto para un TikTok como para un video sin pista', async () => {
+test('/sticker entrega un sticker mudo de TikTok, X y videos adjuntos', async () => {
     const eventos = [];
     const enlace = 'https://vt.tiktok.com/ZShoQLQwM/';
+    const x = 'https://x.com/ejemplo/status/2130737302947385655/video/1';
     const key = { remoteJid: grupo, participant: adminJid };
     const procesar = crearProcesador({
         user: { id: cuentaBot },
@@ -582,7 +591,7 @@ test('/sticker entrega un sticker animado nativo tanto para un TikTok como para 
             await copyFile(sinAudio, archivo);
         },
         async descargarEnlace(url, archivo, opciones) {
-            assert.equal(url, enlace);
+            assert.ok([enlace, x].includes(url));
             assert.equal(opciones.sinSonido, true);
             await copyFile(conAudio, archivo);
         },
@@ -605,6 +614,11 @@ test('/sticker entrega un sticker animado nativo tanto para un TikTok como para 
     assert.deepEqual(eventos.slice(0, 6), ['⌛️', ['TIKTOK', 4], '✅', '⌛️', ['VIDEO', 3], '✅']);
     assert.match(eventos.at(6), /\/sticker avanzado inicio=12 fin=20/);
     assert.equal(eventos.length, 7);
+    await procesar({
+        key: { ...key, id: 'X' },
+        message: { conversation: `/sticker 0:00-0:02 ${x}` },
+    });
+    assert.deepEqual(eventos.slice(7), ['⌛️', ['X', 2], '✅']);
 });
 
 test('/descargar manda el MP4 completo de TikTok, X o Instagram al grupo de WhatsApp', async () => {
@@ -694,8 +708,6 @@ test('/descargar manda el MP4 completo de TikTok, X o Instagram al grupo de What
         contextInfo: { stanzaId: 'X_SOLO', quotedMessage: { conversation: enlaceTwitter } },
     } });
     assert.deepEqual(eventos.slice(8), ['⌛️', 'X_ULTIMO', '✅', '⌛️', 'X_CITADO', '✅']);
-    await solicitar('STICKER_X', { conversation: `/sticker ${enlaceTwitter}` });
-    assert.match(eventos.at(-1), /TikTok, X, Instagram o Facebook junto a \/descargar/);
     const cantidad = eventos.length;
     await solicitar('IG_SOLO', { conversation: reel });
     assert.equal(eventos.length, cantidad);
