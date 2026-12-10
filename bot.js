@@ -98,6 +98,7 @@ function ayudaGrupo(automatico) {
         '/sticker — sticker animado mudo.',
         '/stickersonido — sticker animado con audio.',
         'Usá calidad, máxima, loop o repetir para cambiar el resultado.',
+        '/stickersonido repetir ciclo=7 — repite 7 segundos de imagen con el audio corrido.',
         'Para recortar, elegí el inicio y el fin en formato minutos:segundos. Por ejemplo, /stickersonido 0:04-0:11 toma del segundo 4 al 11.',
         '',
         ...(aceptaEnlaces ? [
@@ -107,7 +108,7 @@ function ayudaGrupo(automatico) {
                     'Con una foto pública de Instagram, /descargar entrega la imagen y /sticker la convierte en sticker fijo.',
                     'Podés usar /stickersonido con esos enlaces. En Android los enlaces esperan un comando.']
                 : ['/descargar original — MP4 como documento para guardar el archivo.',
-                    'Con videos públicos de Facebook podés usar /sticker o /stickersonido.']),
+                    'Con videos públicos de X o Facebook podés usar /sticker o /stickersonido con las mismas opciones que en TikTok.']),
         ] : []),
         perfilMovil
             ? '/importarstickers — hasta 500 stickers por ZIP de 100 MB. Se envían en tandas de 30.'
@@ -439,7 +440,8 @@ export function crearProcesador(sock, {
         const claveReciente = remitente && JSON.stringify([chatId, remitente]);
         const reciente = enlacesRecientes.get(claveReciente);
         const momento = Date.now();
-        const puedeUsarReciente = !contexto?.quotedMessage && !contexto?.stanzaId &&
+        const puedeUsarReciente = comandoPedido !== COMANDO_CON_SONIDO &&
+            !contexto?.quotedMessage && !contexto?.stanzaId &&
             reciente && reciente.vence > momento && (!editada || reciente.id === key.id);
         const enlace = solicitud.enlace || enlaceCitado || (puedeUsarReciente && reciente.enlace);
         if (!video && enlace && process.env.ZTWOM_WITHOUT_LINKS === '1') {
@@ -454,8 +456,8 @@ export function crearProcesador(sock, {
         if ((!video && !enlace) || video?.viewOnce || key.isViewOnce) {
             const ayudaVideo = `Por favor, respondé al video que querés convertir con ${comandoPedido}, o enviá el video con ese comando en el pie.`;
             const enlaceCompatible = perfilMovil
-                ? 'También podés pegar un enlace público de video de TikTok, X, Instagram o Facebook.'
-                : 'También podés pegar un enlace público de video de TikTok o Facebook.';
+                ? 'También podés pegar un enlace público de video de TikTok, X, Instagram o Facebook junto al comando o responder al enlace.'
+                : 'También podés pegar un enlace público de video de TikTok, X o Facebook junto al comando o responder al enlace.';
             const text = descargaDirecta ? ayudaDescarga : `${ayudaVideo} ${enlaceCompatible}`;
             await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
             return;
@@ -473,8 +475,7 @@ export function crearProcesador(sock, {
             if (enlacesRecientes.size > MAX_ENLACES_RECIENTES) enlacesRecientes.delete(enlacesRecientes.keys().next().value);
         }
         if (!solicitud.comando && (perfilMovil || nombreDescargaDirecta || sinAuto.has(chatId))) return;
-        const requiereDescargaWindows = enlace?.hostname === 'x.com' || enlace?.hostname === 'www.instagram.com';
-        if (requiereDescargaWindows && !perfilMovil && !descargaDirecta && !video) {
+        if (enlace?.hostname === 'www.instagram.com' && !perfilMovil && !descargaDirecta && !video) {
             await sock.sendMessage(chatId, { text: AYUDA_DESCARGA }, { quoted: solicitudWhatsApp });
             return;
         }

@@ -1,11 +1,11 @@
-import { MAX_SEGUNDOS } from './media.js';
+import { MAX_SEGUNDOS, SEGUNDOS_ANIMACION_LOOP } from './media.js';
 
 export const COMANDO_MUDO = '/sticker';
 export const COMANDO_CON_SONIDO = '/stickersonido';
 
 export function ayudaOpciones(avanzado, comando = COMANDO_CON_SONIDO) {
     if (!avanzado) {
-        return `Para elegir el inicio, usá minutos y segundos. Por ejemplo, ${comando} original 0:20. Para elegir un tramo, usá ${comando} loop 0:00-0:10.`;
+        return `Para elegir el inicio, usá minutos y segundos. Por ejemplo, ${comando} original 0:20. Para elegir un tramo, usá ${comando} loop 0:00-0:10. Para ajustar el ciclo de la imagen, usá ${comando} repetir ciclo=7 (de 1 a ${SEGUNDOS_ANIMACION_LOOP} segundos).`;
     }
     return `Elegí los segundos de inicio y fin. Por ejemplo, ${comando} avanzado inicio=12 fin=20. También podés usar ${comando} avanzado primeros 10 segundos en bucle o ${comando} avanzado calidad máxima. El final debe ir después del inicio y cada tramo puede durar hasta 45 segundos.`;
 }
@@ -88,9 +88,18 @@ export function leerOpciones(argumentos) {
     const loop = modo === 'loop' || repetir;
     const maxima = modo === 'maxima';
     const tiempos = original || loop || maxima ? resto : argumentos;
+    const indiceCiclo = repetir ? tiempos.findIndex(argumento => /^ciclo=/i.test(argumento)) : -1;
+    let segundosCiclo;
+    if (indiceCiclo !== -1) {
+        const [argumento] = tiempos.splice(indiceCiclo, 1);
+        segundosCiclo = Number(/^ciclo=(\d{1,2})$/i.exec(argumento)?.[1]);
+        if (!(segundosCiclo >= 1 && segundosCiclo <= SEGUNDOS_ANIMACION_LOOP)) return null;
+    }
+
     const marca = /^(\d{1,4}:[0-5]\d)(?:-(\d{1,4}:[0-5]\d))?$/.exec(tiempos[0] ?? '0:00');
     if (!marca || tiempos.length > 1) return null;
     const inicio = segundos(marca[1]);
     const opciones = { original, loop, repetir, maxima, finSegundos: marca[2] && segundos(marca[2]) };
+    if (segundosCiclo !== undefined) opciones.segundosCiclo = segundosCiclo;
     return validar(inicio, opciones.finSegundos) ? { inicio, opciones } : null;
 }

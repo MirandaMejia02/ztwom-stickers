@@ -66,15 +66,17 @@ Usá `/stickersonido loop` para mostrar hasta diez segundos de movimiento con el
 
 Usá `/stickersonido repetir` para que los primeros diez segundos queden en bucle mientras el audio sigue hasta el final del recorte, hasta 45 segundos. Podés combinarlo con un inicio o un tramo, por ejemplo `/stickersonido repetir 0:05-0:25`.
 
+Con `/stickersonido repetir ciclo=7` podés elegir cuántos segundos de imagen se repiten, de 1 a 10. El audio sigue de corrido. Por ejemplo, `/stickersonido repetir ciclo=7 0:05-0:25` repite la imagen desde el segundo 5 hasta el 12 y reproduce el audio desde el 5 hasta el 25.
+
 Con el automático encendido, pegá un enlace público de TikTok como único texto del mensaje para pedir el sticker. También podés responder al enlace con `/stickersonido original` o usar un comando como `/stickersonido loop 0:04 https://www.tiktok.com/@scout2015/video/6718335390845095173`. El bot usa la versión de reproducción del video con audio, excluye las descargas marcadas con marca de agua y aplica el mismo límite de 25 MB al archivo de entrada. Para agregar TikTok a una instalación existente, ejecutá `.\preparar-runtime.ps1` y reiniciá el bot.
 
-Podés pegar el enlace arriba y escribir el comando abajo en el mismo mensaje. También podés editar el mensaje del enlace para agregarle un comando. Si mandás el comando aparte, el bot usa tu último enlace de ese grupo durante 15 minutos. Para elegir un enlace anterior, respondé a ese mensaje.
+Podés pegar el enlace y el comando en el mismo mensaje, escribir el comando debajo del enlace o responder al enlace. También podés editar el mensaje del enlace para agregarle un comando. Para `/stickersonido`, adjuntá el video, incluí el enlace o respondé al mensaje que querés convertir. `/sticker` y `/descargar` pueden usar tu último enlace del grupo durante 15 minutos si los mandás aparte.
 
-Usá `/descargar` junto a un enlace público de TikTok, X, Instagram o Facebook, o respondé al enlace con ese comando, para que el bot mande el MP4 completo al mismo grupo de WhatsApp. El límite es de 25 MB. Para TikTok, el bot busca la versión sin marca de agua. Los enlaces de X y los Reels o publicaciones de video de Instagram esperan el comando de descarga. Para videos y Reels públicos de Facebook, también podés usar `/sticker` o `/stickersonido`.
+Usá `/descargar` junto a un enlace público de TikTok, X, Instagram o Facebook, o respondé al enlace con ese comando, para que el bot mande el MP4 completo al mismo grupo de WhatsApp. El límite es de 25 MB. Para TikTok, el bot busca la versión sin marca de agua. Con videos públicos de X y Facebook también podés usar `/sticker` o `/stickersonido` con las mismas opciones que en TikTok. En Windows, los Reels o publicaciones de Instagram esperan el comando de descarga.
 
 Usá `/descargar original` para recibir como documento el MP4 de mayor calidad que ofrezca TikTok, X, Instagram o Facebook. Cuando Instagram o Facebook ofrecen las pistas por separado, el bot reúne el video y el audio sin recomprimir. En Windows el modo original admite videos de más de dos minutos y hasta 2 GB. En Android el límite es de 100 MB. El bot procesa una descarga original a la vez mientras descarga y sube el archivo.
 
-El modo avanzado aplica las indicaciones a un solo sticker. Usalo en el pie de un video, al responder a un video o junto a un TikTok.
+El modo avanzado aplica las indicaciones a un solo sticker. Usalo en el pie de un video, al responder a un video o junto a un enlace compatible, como TikTok o X.
 
 - `/stickersonido avanzado inicio=12 fin=20` recorta la imagen y el audio al mismo tramo. Cambiá los segundos de inicio y de fin según el video.
 - `/stickersonido avanzado primeros 10 segundos en bucle` toma los primeros diez segundos de imagen y audio. También podés usar `/stickersonido loop 0:00-0:10` para reproducir ese tramo una vez.
@@ -86,7 +88,7 @@ Usá `/sticker` para crear un sticker animado sin sonido. Podés pegar un TikTok
 
 Enviá el ZIP que descargaste con el exportador de TikTok y respondé al archivo con `/importarstickers`. También podés poner el comando en el pie del ZIP. El bot devuelve los stickers fijos y animados mudos en el mismo chat. Acepta hasta 30 stickers en un ZIP de hasta 25 MB y omite los duplicados. Funciona en grupos activados y en el chat privado del administrador con el bot.
 
-En un grupo activado, `/ayuda` muestra los comandos de stickers y descargas, cómo elegir el tramo y el estado del modo automático. Por defecto, un enlace de TikTok enviado solo genera un sticker con audio. El número administrador puede usar `/auto off` para que el bot espere un comando, `/auto on` para reactivar esa respuesta o `/auto` para consultar el estado. Con el automático apagado, podés pegar el enlace y mandar tu comando en un mensaje aparte o responder al enlace.
+En un grupo activado, `/ayuda` muestra los comandos de stickers y descargas, cómo elegir el tramo y el estado del modo automático. Por defecto, un enlace de TikTok enviado solo genera un sticker con audio. El número administrador puede usar `/auto off` para que el bot espere un comando, `/auto on` para reactivar esa respuesta o `/auto` para consultar el estado. Con el automático apagado, pegá el enlace y el comando juntos o respondé al enlace.
 
 Solo el número de `WA_ADMIN_NUMBER` puede usar `/activar`, `/desactivar` y `/auto`. Los cambios aplican al grupo donde se manda el comando. `grupos.json` conserva tanto los grupos activados como el estado del automático. La sesión vinculada se guarda localmente en `sesion_bot`.
 
