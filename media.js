@@ -178,25 +178,40 @@ async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { orig
     throw new ErrorDeVideo('No pude reducir la animación al tamaño de un sticker. Probá con un video más corto.');
 }
 
-async function inspeccionarVideo(input) {
+async function inspeccionarVideo(input, signal) {
     const { stdout } = await ejecutar(ffprobe, [
         '-v', 'error', ...entradaLocal, '-show_entries',
-        'stream=codec_type,duration,avg_frame_rate:format=duration', '-of', 'json', input,
-    ], opciones);
+        'stream=codec_type,codec_name,pix_fmt,duration,avg_frame_rate:format=duration', '-of', 'json', input,
+    ], { ...opciones, signal });
     const { streams, format } = JSON.parse(stdout);
     const video = streams.find(stream => stream.codec_type === 'video');
     if (!video) throw new ErrorDeVideo('El archivo no contiene video.');
+    const audio = streams.find(stream => stream.codec_type === 'audio');
     return {
         video,
-        tieneAudio: streams.some(stream => stream.codec_type === 'audio'),
+        audio,
+        tieneAudio: Boolean(audio),
         duracion: Number(video.duration) || Number(format.duration),
     };
 }
 
-export async function empaquetarMP4(entrada, salida, signal) {
+export async function empaquetarMP4(entrada, salida, signal, { compatibleWhatsApp = false } = {}) {
+    let codecs = ['-c', 'copy'];
+    if (compatibleWhatsApp) {
+        const { video, audio } = await inspeccionarVideo(entrada, signal);
+        const videoCompatible = video.codec_name === 'h264' && video.pix_fmt === 'yuv420p';
+        const convertirAudio = audio && audio.codec_name !== 'aac';
+        codecs = [
+            ...(videoCompatible ? ['-c:v', 'copy'] : [
+                '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+                '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2',
+            ]),
+            '-c:a', convertirAudio ? 'aac' : 'copy',
+        ];
+    }
     await ejecutar(ffmpeg, [
         '-nostdin', '-v', 'error', '-y', ...entradaLocal, '-i', entrada,
-        '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', salida,
+        '-map', '0:v:0', '-map', '0:a:0?', ...codecs, '-movflags', '+faststart', salida,
     ], { ...opciones, timeout: 120_000, signal });
 }
 

@@ -18,11 +18,16 @@ const hostsCortos = new Set(['vm.tiktok.com', 'vt.tiktok.com']);
 const hostsX = new Set(['x.com', 'www.x.com', 'm.x.com', 'mobile.x.com',
     'twitter.com', 'www.twitter.com', 'm.twitter.com', 'mobile.twitter.com']);
 const hostsInstagram = new Set(['instagram.com', 'www.instagram.com']);
+const hostsFacebook = new Set(['facebook.com', 'www.facebook.com', 'm.facebook.com', 'web.facebook.com']);
 const rutaVideo = /^\/@[\w.-]*\/video\/\d+\/?$/;
 const rutaCorta = /^\/[\w-]+\/?$/;
 const rutaCompartida = /^\/t\/[\w-]+\/?$/;
 const rutaPublicacionX = /^\/(?:[A-Za-z0-9_]+\/status|i\/web\/status|statuses)\/\d{1,20}(?:\/video\/[1-9]\d*)?\/?$/;
 const rutaPublicacionInstagram = /^\/(?:(?!share\/)[\w.]+\/)?(p|reels?|tv)\/([\w-]{5,})\/?$/;
+const rutaFacebookCompartida = /^\/share\/[rv]\/[\w-]+\/?$/;
+const rutaFacebookConId = /^\/(?:reels?|(?:[\w.-]+\/)?videos(?:\/[\w%-]+)?)\/(\d{1,20})\/?$/;
+const rutaFacebookConConsulta = /^\/(?:watch\/?|(?:video\/)?video\.php)$/;
+const rutaFacebookPost = /^\/[\w.-]+\/posts\/(?:\d{1,20}|pfbid[A-Za-z0-9]+)\/?$/;
 const instagramSinVideo = /there is no video in this post|post is not a video/i;
 const formatosFoto = new Map([['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp']]);
 const falloFoto = 'No pude obtener la foto pública de esta publicación de Instagram.';
@@ -57,6 +62,21 @@ export function enlaceInstagram(texto) {
     if (!publicacion) return null;
     const [, tipo, id] = publicacion;
     return new URL(`/${tipo === 'reels' ? 'reel' : tipo}/${id}/`, 'https://www.instagram.com');
+}
+
+export function enlaceFacebook(texto) {
+    const url = enlaceHTTPS(texto);
+    if (!url) return null;
+    if (url.hostname === 'fb.watch') return rutaCorta.test(url.pathname) ? new URL(url.pathname, url.origin) : null;
+    if (!hostsFacebook.has(url.hostname)) return null;
+    const base = 'https://www.facebook.com';
+    if (rutaFacebookCompartida.test(url.pathname) || rutaFacebookPost.test(url.pathname)) {
+        return new URL(url.pathname, base);
+    }
+    const id = rutaFacebookConId.exec(url.pathname)?.[1] ??
+        (rutaFacebookConConsulta.test(url.pathname) ? url.searchParams.get('v') : null);
+    if (!id || !/^\d{1,20}$/.test(id)) return null;
+    return new URL(`/watch/?v=${id}`, base);
 }
 
 function enlaceCdnInstagram(texto) {
@@ -226,6 +246,19 @@ async function resolverTikTok(url, signal) {
     throw new ErrorDeVideo('No pude abrir ese enlace corto de TikTok. Probá con el enlace completo al video.');
 }
 
+async function resolverFacebook(url, signal) {
+    for (let saltos = 0; url && saltos < 5; saltos++) {
+        if (url.hostname !== 'fb.watch' && !rutaFacebookCompartida.test(url.pathname)) return url;
+        const respuesta = await fetch(url, { redirect: 'manual', signal });
+        await respuesta.body?.cancel();
+        const destino = respuesta.headers.get('location');
+        url = respuesta.status >= 300 && respuesta.status < 400 && destino
+            ? enlaceFacebook(URL.parse(destino, url)?.href)
+            : null;
+    }
+    throw new ErrorDeVideo('No pude abrir el enlace compartido de Facebook. Probá con el enlace completo a un video público.');
+}
+
 export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false, paraEnviar = false, original = false } = {}) {
     if (esAndroid && (!python || !archivoYtDlp || !existsSync(python) || !existsSync(archivoYtDlp))) {
         throw new ErrorDeVideo('Falta el descargador en el APK de Android.');
@@ -236,10 +269,11 @@ export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false,
 
     const urlX = enlaceX(enlace);
     const urlInstagram = enlaceInstagram(enlace);
-    const urlDirecta = urlX ?? urlInstagram;
+    const urlFacebook = enlaceFacebook(enlace);
+    const urlDirecta = urlX ?? urlInstagram ?? urlFacebook;
     const urlTikTok = urlDirecta ? null : enlaceTikTok(enlace);
     if (!urlDirecta && !urlTikTok) {
-        throw new ErrorDeVideo('Pegá un enlace público a un video de TikTok, X o Instagram.');
+        throw new ErrorDeVideo('Pegá un enlace público a un video de TikTok, X, Instagram o Facebook.');
     }
 
     const cancelar = new AbortController();
@@ -251,24 +285,27 @@ export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false,
     const filtros = `[ext=mp4][protocol=https]${filtroMarca}[filesize<=?${maxBytes}]`;
     const seEnviaComoArchivo = paraEnviar || original || Boolean(urlDirecta);
     const formatoConAudio = `b${filtros}/bv${filtros}`;
-    const formato = urlInstagram
-        ? `bv*${filtros}+ba[ext=m4a][protocol=https][filesize<=?${maxBytes}]/${formatoConAudio}`
+    const audio = `ba[ext=m4a][protocol=https][filesize<=?${maxBytes}]`;
+    const formato = urlInstagram || urlFacebook
+        ? `${urlInstagram ? 'bv*' : 'bv'}${filtros}+${audio}/${formatoConAudio}`
         : (seEnviaComoArchivo ? formatoConAudio : `${sinSonido ? 'bv*' : 'b'}${filtros}`);
     const orden = original ? ['-S', 'res,fps,quality,br'] : (paraEnviar ? ['-S', 'vcodec:h264,acodec:aac'] : []);
     // Un MP4 fragmentado se puede escribir en stdout y limitar por bytes antes de empaquetarlo para WhatsApp.
-    const opcionesInstagram = urlInstagram ? [
+    const usaFFmpeg = Boolean(urlInstagram || urlFacebook);
+    const compatibleWhatsApp = Boolean(urlFacebook && paraEnviar && !original);
+    const opcionesFFmpeg = usaFFmpeg ? [
         ...(esWindows || esAndroid ? ['--ffmpeg-location', ffmpeg] : []),
         '--merge-output-format', 'mp4', '--downloader', 'ffmpeg',
         '--downloader-args', 'ffmpeg_i:-rw_timeout 12000000',
         '--downloader-args', 'ffmpeg_o:-f mp4 -movflags +frag_keyframe+empty_moov+default_base_moof',
     ] : [];
-    const nombreExtractor = urlInstagram ? 'Instagram' : (urlX ? 'Twitter' : 'TikTok');
-    const descarga = urlInstagram ? `${archivo}.fragmentado.mp4` : archivo;
+    const nombreExtractor = urlFacebook ? '^facebook$' : urlInstagram ? 'Instagram' : urlX ? 'Twitter' : 'TikTok';
+    const descarga = usaFFmpeg ? `${archivo}.fragmentado.mp4` : archivo;
     const audioRequerido = sinSonido || seEnviaComoArchivo ? '' : ' con audio';
     const consejo = paraEnviar && !original
         ? 'Para un video pesado, probá /descargar original.'
         : 'Probá con otro enlace público.';
-    const fuente = urlInstagram ? 'de Instagram' : (urlX ? 'de X' : 'sin marca de TikTok');
+    const fuente = urlFacebook ? 'de Facebook' : urlInstagram ? 'de Instagram' : urlX ? 'de X' : 'sin marca de TikTok';
     const limiteOriginal = esAndroid ? '100 MB' : '2 GB';
     const falloDescarga = `No pude obtener un MP4 ${fuente}${audioRequerido} de hasta ${original ? limiteOriginal : '25 MB'}. ${consejo}`;
     const aviso = original
@@ -297,7 +334,8 @@ export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false,
     let cerrado;
     let guardado;
     try {
-        const url = urlDirecta ?? await resolverTikTok(urlTikTok, signal);
+        const url = urlFacebook ? await resolverFacebook(urlFacebook, signal)
+            : urlDirecta ?? await resolverTikTok(urlTikTok, signal);
         if (admiteFoto) datosPublicos = await mkdtemp(join(dirname(resolve(archivo)), 'ig-metadatos-'));
         signal.throwIfAborted();
         proceso = spawn(extractor, [
@@ -311,13 +349,13 @@ export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false,
                 rutaFormatos,
             ] : []),
             '--socket-timeout', '12', '--retries', esAndroid ? '1' : '0', '--max-filesize', String(maxBytes),
-            ...orden, ...opcionesInstagram,
+            ...orden, ...opcionesFFmpeg,
             '-f', formato,
             '-o', '-', '--', url.href,
         ], {
             ...(grupoPropio ? { detached: true } : { signal }),
             cwd: datosPublicos,
-            windowsHide: true, stdio: ['ignore', 'pipe', esAndroid ? 'pipe' : 'ignore'],
+            windowsHide: true, stdio: ['ignore', 'pipe', esAndroid || urlFacebook ? 'pipe' : 'ignore'],
         });
         let diagnostico = '';
         proceso.stderr?.setEncoding('utf8').on('data', fragmento => {
@@ -337,14 +375,18 @@ export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false,
                 buscandoFoto = true;
                 return await descargarFotoInstagram(urlInstagram, dirname(archivo), signal, fetch, datosPublicos);
             }
+            if (urlFacebook && /requires authentication|login required|age.restricted|private video/i.test(diagnostico)) {
+                throw new ErrorDeVideo('Facebook restringe ese video. Probá con uno que se pueda ver sin iniciar sesión.');
+            }
             const formatos = rutaFormatos ? await leerFormatosTikTok(rutaFormatos) : undefined;
             const motivo = esAndroid && motivoDescargaAndroid(diagnostico, {
                 formatos, maxBytes, aviso, requiereAudio: !seEnviaComoArchivo && !sinSonido,
             });
             throw new ErrorDeVideo(motivo || falloDescarga);
         }
-        if (urlInstagram) {
-            await empaquetarMP4(descarga, archivo, signal);
+        if (usaFFmpeg) {
+            const signalEmpaquetado = compatibleWhatsApp && !esAndroid ? cancelar.signal : signal;
+            await empaquetarMP4(descarga, archivo, signalEmpaquetado, { compatibleWhatsApp });
             if ((await stat(archivo)).size > maxBytes) throw new ErrorDeVideo(aviso);
         }
     } catch (error) {
@@ -363,7 +405,7 @@ export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false,
         await Promise.allSettled([cerrado, guardado]);
         signal.removeEventListener('abort', detenerGrupo);
         process.removeListener('SIGTERM', terminarConElBot);
-        if (urlInstagram) await rm(descarga, { force: true });
+        if (usaFFmpeg) await rm(descarga, { force: true });
         if (datosPublicos) await rm(datosPublicos, { recursive: true, force: true, maxRetries: 3 });
         if (rutaFormatos) await rm(rutaFormatos, { force: true });
     }

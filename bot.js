@@ -10,7 +10,7 @@ import {
     guardarVideo, MAX_VIDEO_BYTES, prepararVideoParaWhatsApp,
 } from './media.js';
 import { ayudaOpciones, COMANDO_CON_SONIDO, COMANDO_MUDO, esModoAvanzado, leerOpciones } from './opciones-sticker.js';
-import { descargarEnlaceVideo, enlaceInstagram, enlaceTikTok, enlaceX, MAX_ORIGINAL_ANDROID_BYTES } from './descargas.js';
+import { descargarEnlaceVideo, enlaceFacebook, enlaceInstagram, enlaceTikTok, enlaceX, MAX_ORIGINAL_ANDROID_BYTES } from './descargas.js';
 import {
     avisoZipGrande, AYUDA_IMPORTAR, COMANDO_IMPORTAR, LIMITES_ZIP, LIMITES_ZIP_ANDROID, prepararTandasStickers,
 } from './lotes-stickers.js';
@@ -19,9 +19,10 @@ const VIGENCIA_ENLACE_MS = 15 * 60 * 1000;
 const MAX_ENLACES_RECIENTES = 200;
 const COMANDO_DESCARGAR = '/descargar';
 const COMANDOS = new Set([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_DESCARGAR]);
-const AYUDA_DESCARGA = 'Pegá un enlace público de TikTok, X o Instagram junto a /descargar o respondé al enlace con ese comando. Usá /descargar original para recibir el MP4 como archivo.';
-const AYUDA_DESCARGA_ANDROID = 'Pegá un enlace público a un video de TikTok, X o Instagram junto a /descargar (25 MB) o /descargar original (documento de hasta 100 MB). También podés responder al enlace con el comando.';
-const NOMBRES_DESCARGA_DIRECTA = new Map([['x.com', 'X.mp4'], ['www.instagram.com', 'Instagram.mp4']]);
+const AYUDA_DESCARGA = 'Pegá un enlace público de TikTok, X, Instagram o Facebook junto a /descargar o respondé al enlace con ese comando. Usá /descargar original para recibir el MP4 como archivo.';
+const AYUDA_DESCARGA_ANDROID = 'Pegá un enlace público a un video de TikTok, X, Instagram o Facebook junto a /descargar (25 MB) o /descargar original (documento de hasta 100 MB). También podés responder al enlace con el comando.';
+const NOMBRES_DESCARGA_DIRECTA = new Map([['x.com', 'X.mp4'], ['www.instagram.com', 'Instagram.mp4'],
+    ['www.facebook.com', 'Facebook.mp4'], ['fb.watch', 'Facebook.mp4']]);
 const perfilMovil = process.env.ZTWOM_ANDROID_MEDIA === '1';
 const ayudaDescarga = perfilMovil ? AYUDA_DESCARGA_ANDROID : AYUDA_DESCARGA;
 const limitesZip = perfilMovil ? LIMITES_ZIP_ANDROID : LIMITES_ZIP;
@@ -100,12 +101,13 @@ function ayudaGrupo(automatico) {
         'Para recortar, elegí el inicio y el fin en formato minutos:segundos. Por ejemplo, /stickersonido 0:04-0:11 toma del segundo 4 al 11.',
         '',
         ...(aceptaEnlaces ? [
-            '/descargar — video completo de TikTok, X o Instagram.',
+            '/descargar — video completo de TikTok, X, Instagram o Facebook.',
             ...(perfilMovil
                 ? ['/descargar original — MP4 como documento de hasta 100 MB.',
                     'Con una foto pública de Instagram, /descargar entrega la imagen y /sticker la convierte en sticker fijo.',
                     'Podés usar /stickersonido con esos enlaces. En Android los enlaces esperan un comando.']
-                : ['/descargar original — MP4 como documento para guardar el archivo.']),
+                : ['/descargar original — MP4 como documento para guardar el archivo.',
+                    'Con videos públicos de Facebook podés usar /sticker o /stickersonido.']),
         ] : []),
         perfilMovil
             ? '/importarstickers — hasta 500 stickers por ZIP de 100 MB. Se envían en tandas de 30.'
@@ -120,7 +122,7 @@ function ayudaGrupo(automatico) {
 }
 
 function enlaceMultimedia(texto) {
-    return enlaceTikTok(texto) ?? enlaceX(texto) ?? enlaceInstagram(texto);
+    return enlaceTikTok(texto) ?? enlaceX(texto) ?? enlaceInstagram(texto) ?? enlaceFacebook(texto);
 }
 
 function leerSolicitud(texto) {
@@ -452,8 +454,8 @@ export function crearProcesador(sock, {
         if ((!video && !enlace) || video?.viewOnce || key.isViewOnce) {
             const ayudaVideo = `Por favor, respondé al video que querés convertir con ${comandoPedido}, o enviá el video con ese comando en el pie.`;
             const enlaceCompatible = perfilMovil
-                ? 'También podés pegar un enlace público de video de TikTok, X o Instagram.'
-                : 'También podés pegar un enlace público de TikTok.';
+                ? 'También podés pegar un enlace público de video de TikTok, X, Instagram o Facebook.'
+                : 'También podés pegar un enlace público de video de TikTok o Facebook.';
             const text = descargaDirecta ? ayudaDescarga : `${ayudaVideo} ${enlaceCompatible}`;
             await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
             return;
@@ -471,7 +473,8 @@ export function crearProcesador(sock, {
             if (enlacesRecientes.size > MAX_ENLACES_RECIENTES) enlacesRecientes.delete(enlacesRecientes.keys().next().value);
         }
         if (!solicitud.comando && (perfilMovil || nombreDescargaDirecta || sinAuto.has(chatId))) return;
-        if (nombreDescargaDirecta && !perfilMovil && !descargaDirecta && !video) {
+        const requiereDescargaWindows = enlace?.hostname === 'x.com' || enlace?.hostname === 'www.instagram.com';
+        if (requiereDescargaWindows && !perfilMovil && !descargaDirecta && !video) {
             await sock.sendMessage(chatId, { text: AYUDA_DESCARGA }, { quoted: solicitudWhatsApp });
             return;
         }

@@ -17,7 +17,7 @@ En el primer arranque después de instalar o actualizar, ZtwoM prepara el motor 
 
 ## Usar enlaces públicos
 
-Pegá un enlace a un video público de TikTok, Instagram o X y escribí el comando en la línea de abajo. También podés responder al enlace con el comando. `/descargar` envía el MP4 completo hasta 25 MB y `/stickersonido` convierte el video con su pista de audio.
+Pegá un enlace a un video público de TikTok, Instagram, X o Facebook y escribí el comando en la línea de abajo. También podés responder al enlace con el comando. `/descargar` envía el MP4 completo hasta 25 MB, `/sticker` crea un sticker mudo y `/stickersonido` conserva la pista de audio disponible. Para Facebook se admiten enlaces de videos, Reels y enlaces cortos de video.
 
 `/descargar original` envía el MP4 como documento, hasta 100 MB. Requiere 201 MB libres antes de empezar para el archivo y la copia temporal que se usa para prepararlo y enviarlo. El procesamiento corre en el teléfono y los archivos de trabajo se eliminan al terminar.
 

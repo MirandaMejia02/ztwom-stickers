@@ -681,7 +681,7 @@ test('/descargar manda el MP4 completo de TikTok, X o Instagram al grupo de What
     } });
     assert.deepEqual(eventos.slice(8), ['⌛️', 'X_ULTIMO', '✅', '⌛️', 'X_CITADO', '✅']);
     await solicitar('STICKER_X', { conversation: `/sticker ${enlaceTwitter}` });
-    assert.match(eventos.at(-1), /TikTok, X o Instagram junto a \/descargar/);
+    assert.match(eventos.at(-1), /TikTok, X, Instagram o Facebook junto a \/descargar/);
     const cantidad = eventos.length;
     await solicitar('IG_SOLO', { conversation: reel });
     assert.equal(eventos.length, cantidad);

@@ -7,7 +7,7 @@ Proyecto personal, gratuito y de código abierto. Exporta stickers que aparecen 
 - La extensión de Brave y Chrome permite seleccionar stickers del chat de TikTok y guardarlos en un solo ZIP.
 - `/importarstickers` convierte ese ZIP en stickers de WhatsApp. Mantiene los fijos y las animaciones mudas y omite duplicados.
 - `/sticker` y `/stickersonido` convierten videos en stickers con o sin sonido. Admiten recortes y modos de calidad y bucle.
-- `/descargar` y `/descargar original` recuperan videos desde enlaces públicos compatibles de TikTok, X o Instagram.
+- `/descargar` y `/descargar original` recuperan videos desde enlaces públicos compatibles de TikTok, X, Instagram o Facebook.
 - `/activar`, `/desactivar` y `/auto` permiten al administrador elegir dónde y cuándo responde el bot. `/ayuda` muestra los comandos del grupo.
 
 La conversión de video admite tramos de hasta 45 segundos. Los tramos cortos y los bucles pueden llegar a 30 fotogramas por segundo, según el video y el tamaño. El modo `máxima` toma hasta seis segundos con el encuadre completo.
@@ -60,9 +60,9 @@ Con el automático encendido, pegá un enlace público de TikTok como único tex
 
 Podés pegar el enlace arriba y escribir el comando abajo en el mismo mensaje. También podés editar el mensaje del enlace para agregarle un comando. Si mandás el comando aparte, el bot usa tu último enlace de ese grupo durante 15 minutos. Para elegir un enlace anterior, respondé a ese mensaje.
 
-Usá `/descargar` junto a un enlace público de TikTok, X o Instagram, o respondé al enlace con ese comando, para que el bot mande el MP4 completo al mismo grupo de WhatsApp. El límite es de 25 MB. Para TikTok, el bot busca la versión sin marca de agua. Los enlaces de X y los Reels o publicaciones de video de Instagram esperan el comando de descarga.
+Usá `/descargar` junto a un enlace público de TikTok, X, Instagram o Facebook, o respondé al enlace con ese comando, para que el bot mande el MP4 completo al mismo grupo de WhatsApp. El límite es de 25 MB. Para TikTok, el bot busca la versión sin marca de agua. Los enlaces de X y los Reels o publicaciones de video de Instagram esperan el comando de descarga. Para videos y Reels públicos de Facebook, también podés usar `/sticker` o `/stickersonido`.
 
-Usá `/descargar original` para recibir como documento el MP4 de mayor calidad que ofrezca TikTok, X o Instagram. Cuando Instagram ofrece las pistas por separado, el bot reúne el video y el audio sin recomprimir. El modo original admite videos de más de dos minutos y usa el límite de 2 GB de los documentos de WhatsApp. Procesa una descarga original a la vez mientras descarga y sube el archivo.
+Usá `/descargar original` para recibir como documento el MP4 de mayor calidad que ofrezca TikTok, X, Instagram o Facebook. Cuando Instagram o Facebook ofrecen las pistas por separado, el bot reúne el video y el audio sin recomprimir. En Windows el modo original admite videos de más de dos minutos y hasta 2 GB. En Android el límite es de 100 MB. El bot procesa una descarga original a la vez mientras descarga y sube el archivo.
 
 El modo avanzado aplica las indicaciones a un solo sticker. Usalo en el pie de un video, al responder a un video o junto a un TikTok.
 
