@@ -26,6 +26,10 @@ const sesionPath = join(directorioDatos, 'sesion_bot');
 const logger = pino({ level: 'silent' });
 const vincularConCodigo = process.argv.includes('--codigo');
 const perfilMovil = process.env.ZTWOM_ANDROID_MEDIA === '1';
+// El APK incluye solo el procesador de la raíz y omite la carpeta windows.
+const crearBot = process.platform === 'win32' && !perfilMovil
+    ? (await import('./windows/bot.js')).crearProcesador
+    : crearProcesador;
 const filtrarAndroid = perfilMovil ? crearFiltroEventosAndroid() : null;
 let telefonoBot = process.argv.includes('--usar-numero-admin') ? admin : undefined;
 
@@ -64,7 +68,7 @@ async function iniciarBot() {
     let disponible = false;
     let pendientesRecibidos = false;
     let listoAnunciado = false;
-    const procesar = crearProcesador(sock, { adminJid, chats, gruposPath, sinAuto, hayConexion: () => disponible });
+    const procesar = crearBot(sock, { adminJid, chats, gruposPath, sinAuto, hayConexion: () => disponible });
     const pendientesAndroid = [];
     sock.ev.on('creds.update', () => {
         guardado = guardado.then(saveCreds).catch(error => {
@@ -109,6 +113,7 @@ async function iniciarBot() {
         if (perfilMovil && connection !== 'close') anunciarListoAndroid();
         if (connection !== 'close') return;
         disponible = false;
+        procesar.cancelarTodo?.();
         pendientesAndroid.length = 0;
 
         await guardado;
@@ -128,6 +133,7 @@ async function iniciarBot() {
         setTimeout(conectar, 3000);
     });
     async function responderMensajes(messages) {
+        if (procesar.lote) return procesar.lote(messages);
         for (const msg of messages) {
             try {
                 await procesar(msg);
