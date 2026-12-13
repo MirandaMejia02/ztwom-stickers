@@ -12,6 +12,8 @@ import { crearFiltroEventosAndroid, crearProcesador, esComandoRecuperableAndroid
 import { cargarGrupos } from './grupos.js';
 import { cargarSesion } from './sesion.js';
 
+// Restringí los permisos de archivos nuevos en Termux y otros sistemas POSIX.
+if (process.platform !== 'win32') process.umask(0o077);
 const admin = process.env.WA_ADMIN_NUMBER?.trim().replace(/^\+/, '');
 if (!admin || !/^[1-9]\d{6,14}$/.test(admin)) {
     console.error('Configura WA_ADMIN_NUMBER en .env con código de país y número.');
@@ -54,13 +56,11 @@ async function iniciarBot() {
         logger,
         browser: Browsers.windows('Chrome'),
         syncFullHistory: false,
-        ...(perfilMovil ? {
-            keepAliveIntervalMs: 20_000,
-            // Baileys uses RECENT to decide whether to hold live events for its initial history sync.
-            shouldSyncHistoryMessage: ({ syncType }) =>
-                syncType !== proto.HistorySync.HistorySyncType.RECENT &&
-                syncType !== proto.HistorySync.HistorySyncType.FULL,
-        } : {}),
+        // Baileys conserva la sincronización de claves y nombres alternativos.
+        shouldSyncHistoryMessage: ({ syncType }) =>
+            syncType !== proto.HistorySync.HistorySyncType.RECENT &&
+            syncType !== proto.HistorySync.HistorySyncType.FULL,
+        ...(perfilMovil ? { keepAliveIntervalMs: 20_000 } : {}),
     });
     let codigoSolicitado = false;
     let codigoMostrado = false;
@@ -138,7 +138,7 @@ async function iniciarBot() {
             try {
                 await procesar(msg);
             } catch (error) {
-                console.error('Error al responder en WhatsApp:', error.message);
+                console.error('Error al responder en WhatsApp.');
             }
         }
     }
@@ -176,7 +176,7 @@ async function iniciarBot() {
 
 function conectar() {
     iniciarBot().catch(error => {
-        console.error('Error al iniciar el bot:', error.message);
+        console.error('No se pudo iniciar el bot. Revisá el número, los permisos y la conexión.');
         process.exitCode = 1;
     });
 }

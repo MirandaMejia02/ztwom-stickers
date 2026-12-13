@@ -32,7 +32,7 @@ SYSTEM = {
 }
 BOT = (
     "bot.js", "descargas.js", "envio-sticker.js", "grupos.js", "index.js",
-    "lotes-stickers.js", "media.js", "opciones-sticker.js", "package.json", "sesion.js", "LICENSE",
+    "lotes-stickers.js", "media.js", "opciones-sticker.js", "package.json", "sesion.js", "privacidad.js", "LICENSE",
 )
 
 

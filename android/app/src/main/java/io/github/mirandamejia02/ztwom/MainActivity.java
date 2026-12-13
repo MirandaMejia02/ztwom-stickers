@@ -2,6 +2,8 @@ package io.github.mirandamejia02.ztwom;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.view.WindowManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -42,7 +44,10 @@ public final class MainActivity extends Activity {
             if (snapshot != rendered) {
                 rendered = snapshot;
                 state.setText(snapshot.message());
+                // Protege el código también en la vista de aplicaciones recientes.
+                if (!snapshot.code().isEmpty()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 pairing.setText(snapshot.code());
+                if (snapshot.code().isEmpty()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 pairing.setVisibility(snapshot.code().isEmpty() ? View.GONE : View.VISIBLE);
                 hint.setVisibility(pairing.getVisibility());
                 start.setEnabled(!snapshot.running());
@@ -87,7 +92,7 @@ public final class MainActivity extends Activity {
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(card, state, 4);
         pairing = text("", 29, MINT, true);
-        pairing.setTextIsSelectable(true);
+        pairing.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         add(card, pairing, 19);
         hint = text("En WhatsApp, abrí Dispositivos vinculados → Vincular con el número de teléfono.", 14, MUTED, false);
         add(card, hint, 8);
@@ -115,7 +120,21 @@ public final class MainActivity extends Activity {
         stop.setTextColor(LIGHT);
         stop.setOnClickListener(view -> startService(new Intent(this, BotService.class).setAction(BotService.STOP)));
         add(page, stop, 5);
-        add(page, text("La sesión se guarda en este dispositivo.", 14, MUTED, false), 18);
+        add(page, text("Detener el bot conserva la sesión en este teléfono. Para cerrarla, usá Dispositivos vinculados en WhatsApp.", 14, MUTED, false), 18);
+        Button privacy = new Button(this);
+        privacy.setText("Privacidad y datos");
+        privacy.setAllCaps(false);
+        privacy.setBackgroundTintList(ColorStateList.valueOf(CARD));
+        privacy.setTextColor(MINT);
+        privacy.setOnClickListener(view -> new AlertDialog.Builder(this)
+            .setTitle("Qué pasa con tus datos")
+            .setMessage("ZtwoM usa Baileys, una conexión no oficial. La sesión vinculada puede recibir mensajes antes de que el bot filtre los chats activados.\n\n"
+                + "El número, las claves de sesión y los chats activados se guardan en este teléfono. Las conversiones usan archivos temporales. Los enlaces recientes se recuerdan hasta 15 minutos.\n\n"
+                + "Los mensajes se envían por WhatsApp. Al descargar enlaces, tu teléfono contacta a las plataformas y sus servidores de contenido. Los demás participantes del chat ven el resultado.\n\n"
+                + "Para quitar el acceso, cerrá la sesión desde WhatsApp → Dispositivos vinculados. Después, para quitar los datos locales de todas las cuentas, borrá el almacenamiento de ZtwoM en Ajustes. Eso requiere volver a vincular.")
+            .setPositiveButton("Entendido", null)
+            .show());
+        add(page, privacy, 10);
     }
 
     private void startBot() {

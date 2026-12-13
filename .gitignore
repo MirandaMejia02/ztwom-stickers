@@ -17,3 +17,13 @@ ZtwoM-Android.user.js
 /android/local.properties
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.dpapi
+*.apk
+*.idsig
+*.aab
+keystore.properties
+local.properties
