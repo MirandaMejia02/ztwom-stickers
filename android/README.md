@@ -4,6 +4,20 @@ Esta versión alfa aloja el bot de WhatsApp en el teléfono que instala la app. 
 
 Antes de vincular tu cuenta, leé las [normas de uso responsable](../README.md#uso-responsable).
 
+## Verificar la descarga
+
+[Descargar la alfa 0.1.16 para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.16-alpha) · [Privacidad](../PRIVACY.md) · [Firma de publicación](FIRMA.md)
+
+Desde esta alfa se utiliza una firma de publicación y se desactiva la depuración. Para pasar desde 0.1.14 o 0.1.15, detené el bot y cerrá la sesión correspondiente en WhatsApp → Dispositivos vinculados. Desinstalá la app anterior, instalá la nueva y volvé a vincular y activar los chats. Se borran los datos de ZtwoM al desinstalar. No hace falta desinstalar WhatsApp.
+
+En PowerShell, desde la carpeta de la descarga, ejecutá
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\ZtwoM-Android-0.1.16-alpha-arm64.apk
+```
+
+Compará los 64 caracteres con la fila de tu archivo en [SHA256SUMS](../SHA256SUMS). En Android podés usar una herramienta local de cálculo SHA-256. Si el resultado difiere, descartá el archivo. El SHA-256 de cada APK cambia entre versiones. La huella del certificado de firma se verifica por separado con `apksigner verify --print-certs`.
+
 ## Probar en Android
 
 1. Instalá el APK de prueba en un dispositivo de 64 bits. Cuando Android lo pida, autorizá la instalación desde la app con la que abriste el APK.

@@ -2,6 +2,14 @@
 
 Proyecto personal, gratuito y de código abierto. Exporta stickers que aparecen en una conversación de TikTok Web y los convierte en stickers de WhatsApp. El bot se ejecuta en tu propio equipo.
 
+## Seguridad y privacidad
+
+[Qué datos maneja el bot](PRIVACY.md) · [Reportar un problema en privado](SECURITY.md) · [Verificar el APK](android/README.md#verificar-la-descarga) · [Huellas SHA-256](SHA256SUMS) · [Resultados y pruebas pendientes](android/REVISION-0.1.16.md)
+
+La sesión se guarda donde ejecutás el bot. Vinculalo en un equipo de confianza. El proceso puede recibir mensajes de la cuenta antes de filtrar los chats activados. Detenerlo conserva la vinculación.
+
+**Cambio de firma en Android 0.1.16-alpha.** Si venís de una alfa con firma de depuración, primero detené ZtwoM y cerrá su sesión desde WhatsApp. Desinstalá la versión anterior, instalá la nueva y volvé a vincular y activar tus chats. La desinstalación borra los datos locales de ZtwoM.
+
 ## Uso responsable
 
 ZtwoM es un proyecto independiente pensado para uso personal y recreativo. Usalo en chats y grupos donde tengas autorización y respetá la privacidad de quienes participan.
