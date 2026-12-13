@@ -577,8 +577,10 @@ test('/sticker entrega un sticker mudo de TikTok, X y videos adjuntos', async ()
                 },
             });
             assert.equal(message.stickerMessage.isAnimated, true);
-            assert.equal(message.stickerMessage.audioMessage, undefined);
-            assert.equal(message.audioStickerMessage, undefined);
+            // Baileys 7.2 puede devolver null para campos ausentes. Comprobar el mensaje serializado.
+            const enviado = proto.Message.decode(proto.Message.encode(message).finish());
+            assert.ok(enviado.stickerMessage.audioMessage == null);
+            assert.ok(enviado.audioStickerMessage == null);
             const cuadros = readWebpChunks(contenido.sticker).filter(c => c.fourcc === 'ANMF');
             const ms = cuadros.reduce((total, cuadro) => total + cuadro.data.readUIntLE(12, 3), 0);
             eventos.push([message.stickerMessage.contextInfo.stanzaId, Math.round(ms / 1000)]);

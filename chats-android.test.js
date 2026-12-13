@@ -24,7 +24,7 @@ const grupo = '123456789012345678@g.us';
 
 async function preparar(t, opciones = {}, socket = {}) {
     const dir = await mkdtemp(join(tmpdir(), 'ztwom-chats-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 4 }));
     const gruposPath = join(dir, 'grupos.json');
     const chats = opciones.chats ?? new Set();
     const respuestas = [];
@@ -214,7 +214,7 @@ test('rechaza más de 500 entradas compatibles antes de convertir o enviar', asy
 
 test('Android descarga un enlace público y genera el sticker con su pista de audio', async t => {
     const dir = await mkdtemp(join(tmpdir(), 'ztwom-video-enlace-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 4 }));
     const fuente = join(dir, 'prueba.mp4');
     await promisify(execFile)(ffmpeg, [
         '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=15',
@@ -312,7 +312,7 @@ test('Android envía /descargar original como documento y comprueba el espacio a
 
 test('Android entrega una foto pública de Instagram como imagen, documento o sticker fijo', async t => {
     const dir = await mkdtemp(join(tmpdir(), 'ztwom-foto-instagram-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 4 }));
     const fuente = join(dir, 'foto.jpg');
     await promisify(execFile)(ffmpeg, [
         '-v', 'error', '-f', 'lavfi', '-i', 'color=teal:size=64x48', '-frames:v', '1', fuente,

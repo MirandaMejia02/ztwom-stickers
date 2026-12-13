@@ -9,8 +9,8 @@ assert(!archivos.some(nombre => privado.test(nombre)), 'El índice incluye datos
 assert(!/^\s*WA_ADMIN_NUMBER\s*=\s*\+?\d/m.test(readFileSync('.env.example', 'utf8')), 'Dejá el número del ejemplo vacío.');
 const wrapper = 'android/gradle/wrapper/gradle-wrapper';
 const hash = createHash('sha256').update(readFileSync(wrapper + '.jar')).digest('hex');
-assert.equal(hash, '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f', 'Revisá el JAR del wrapper.');
+assert.equal(hash, '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8', 'Revisá el JAR del wrapper.');
 const config = readFileSync(wrapper + '.properties', 'utf8');
-assert.match(config, /^distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78$/m);
-assert.match(config, /^distributionUrl=https\\:\/\/services\.gradle\.org\/distributions\/gradle-8\.13-bin\.zip$/m);
+assert.match(config, /^distributionSha256Sum=4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b$/m);
+assert.match(config, /^distributionUrl=https\\:\/\/services\.gradle\.org\/distributions\/gradle-9\.9\.3-bin\.zip$/m);
 console.log('Índice, ejemplo de configuración y huellas de Gradle verificados.');

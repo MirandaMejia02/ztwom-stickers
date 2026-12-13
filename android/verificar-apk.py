@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -50,6 +51,11 @@ def inspect(apk, fingerprint):
             require({f for f in files if not f.startswith("node_modules/")} == sources | {"yt-dlp"}, "Contenido inesperado")
             for name in sources:
                 require(bot.read(name).replace(b"\r\n", b"\n") == (ROOT / name).read_bytes().replace(b"\r\n", b"\n"), f"No coincide {name}")
+            lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf8"))["packages"]
+            for module in ("@whiskeysockets/baileys", "pino", "@img/sharp-wasm32"):
+                path = "node_modules/" + module
+                actual = json.loads(bot.read(path + "/package.json"))["version"]
+                require(actual == lock[path]["version"], f"Versión distinta en {module}")
             yt_hash = re.search(r'YTDLP_SHA256 = "([a-f0-9]{64})"', (ROOT / "android/preparar-runtime.py").read_text(encoding="utf8"))[1]
             require(hashlib.sha256(bot.read("yt-dlp")).hexdigest() == yt_hash, "yt-dlp no coincide")
     print(f"ZtwoM {version} ARM64 verificado. SHA-256 {checksum}")
