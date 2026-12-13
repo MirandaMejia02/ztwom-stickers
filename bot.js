@@ -1,3 +1,4 @@
+import { crearEnlacesRecientes } from './privacidad.js';
 import * as baileys from '@whiskeysockets/baileys';
 import { mkdtemp, readFile, rm, stat, statfs } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,8 +16,6 @@ import {
     avisoZipGrande, AYUDA_IMPORTAR, COMANDO_IMPORTAR, LIMITES_ZIP, LIMITES_ZIP_ANDROID, prepararTandasStickers,
 } from './lotes-stickers.js';
 
-const VIGENCIA_ENLACE_MS = 15 * 60 * 1000;
-const MAX_ENLACES_RECIENTES = 200;
 const COMANDO_DESCARGAR = '/descargar';
 const COMANDOS = new Set([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_DESCARGAR]);
 const AYUDA_DESCARGA = 'Pegá un enlace público de TikTok, X, Instagram o Facebook junto a /descargar o respondé al enlace con ese comando. Usá /descargar original para recibir el MP4 como archivo.';
@@ -144,7 +143,7 @@ async function reaccionar(sock, key, text) {
     try {
         await sock.sendMessage(key.remoteJid, { react: { text, key } });
     } catch (error) {
-        sock.logger.warn({ err: error }, 'No se pudo actualizar la reacción al comando.');
+        sock.logger.warn('No se pudo actualizar la reacción al comando.');
     }
 }
 
@@ -232,7 +231,7 @@ export function crearProcesador(sock, {
     pausarEntreTandas = () => esperar(PAUSA_ENTRE_TANDAS_MS),
     hayConexion = () => true, espacioLibre = espacioDisponible,
 }) {
-    const enlacesRecientes = new Map();
+    const enlacesRecientes = crearEnlacesRecientes();
     let loteEnCurso = false;
 
     async function programarMultimedia(msg, idsChat, puedeProcesar, ejecutar) {
@@ -240,7 +239,7 @@ export function crearProcesador(sock, {
         if (!puedeProcesar()) return false;
         const pedido = {
             idsChat, puedeProcesar, ejecutar,
-            reportarFallo: error => sock.logger.warn({ err: error }, 'Falló un pedido en espera.'),
+            reportarFallo: error => sock.logger.warn('Falló un pedido en espera.'),
         };
         if (!trabajoMovilEnCurso) return ejecutarTurnoMovil(pedido);
 
@@ -309,7 +308,7 @@ export function crearProcesador(sock, {
             await reaccionar(sock, key, '✅');
             return true;
         } catch (error) {
-            if (!(error instanceof ErrorDeVideo)) sock.logger.warn({ err: error }, 'No se pudo importar el lote.');
+            if (!(error instanceof ErrorDeVideo)) sock.logger.warn('No se pudo importar el lote.');
             if (perfilMovil && !puedeProcesar()) return false;
             await reaccionar(sock, key, '');
             await responder(enviados ? `El envío se interrumpió después de entregar ${enviados} stickers.` :
@@ -376,7 +375,10 @@ export function crearProcesador(sock, {
             if (!activar) for (const id of idsChat) nuevosChats.delete(id);
             guardarGrupos(gruposPath, nuevosChats, sinAuto);
             if (alta) chats.add(alta);
-            if (!activar) for (const id of idsChat) chats.delete(id);
+            if (!activar) for (const id of idsChat) {
+                chats.delete(id);
+                enlacesRecientes.olvidar(id);
+            }
             if (perfilMovil && !activar && pedidoMovilEnEspera?.idsChat.some(id => idsChat.includes(id))) {
                 pedidoMovilEnEspera = undefined;
             }
@@ -439,10 +441,9 @@ export function crearProcesador(sock, {
         );
         const claveReciente = remitente && JSON.stringify([chatId, remitente]);
         const reciente = enlacesRecientes.get(claveReciente);
-        const momento = Date.now();
         const puedeUsarReciente = comandoPedido !== COMANDO_CON_SONIDO &&
             !contexto?.quotedMessage && !contexto?.stanzaId &&
-            reciente && reciente.vence > momento && (!editada || reciente.id === key.id);
+            reciente && (!editada || reciente.id === key.id);
         const enlace = solicitud.enlace || enlaceCitado || (puedeUsarReciente && reciente.enlace);
         if (!video && enlace && process.env.ZTWOM_WITHOUT_LINKS === '1') {
             if (solicitud.comando) {
@@ -470,9 +471,7 @@ export function crearProcesador(sock, {
             return;
         }
         if (!video && solicitud.enlace && claveReciente) {
-            enlacesRecientes.delete(claveReciente);
-            enlacesRecientes.set(claveReciente, { id: key.id, enlace: solicitud.enlace, vence: momento + VIGENCIA_ENLACE_MS });
-            if (enlacesRecientes.size > MAX_ENLACES_RECIENTES) enlacesRecientes.delete(enlacesRecientes.keys().next().value);
+            enlacesRecientes.guardar(claveReciente, chatId, key.id, solicitud.enlace);
         }
         if (!solicitud.comando && (perfilMovil || nombreDescargaDirecta || sinAuto.has(chatId))) return;
         if (enlace?.hostname === 'www.instagram.com' && !perfilMovil && !descargaDirecta && !video) {
@@ -586,7 +585,7 @@ export function crearProcesador(sock, {
                 const errorEnvioMovil = conversionMovil && !descargaDirecta && fase.startsWith('envio');
                 const detalle = errorEnvioMovil ? detalleEnvio(error) : '';
                 mostrarFase(errorEnvioMovil ? `error de envio (${detalle})` : `error de ${fase}`);
-                if (!(error instanceof ErrorDeVideo)) console.error(`Error de ${comandoPedido}:`, error.message);
+                if (!(error instanceof ErrorDeVideo)) console.error('No se pudo completar el pedido de multimedia.');
                 const mensajeMovil = {
                     descarga: video
                         ? 'No pude descargar el video adjunto de WhatsApp. Intentá reenviarlo al grupo.'
@@ -619,5 +618,9 @@ export function crearProcesador(sock, {
         }
     }
 
+    procesarComando.cancelarTodo = () => {
+        enlacesRecientes.cerrar();
+        if (pedidoMovilEnEspera && !pedidoMovilEnEspera.puedeProcesar()) pedidoMovilEnEspera = undefined;
+    };
     return procesarComando;
 }

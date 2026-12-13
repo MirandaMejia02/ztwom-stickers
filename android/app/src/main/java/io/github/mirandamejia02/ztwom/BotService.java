@@ -81,6 +81,8 @@ public final class BotService extends Service {
             }
             unpackBot(runtime);
             if (stopRequested) return;
+            SharedZipProvider.deleteExpired(new File(getCacheDir(), "zip-en-tramite"));
+            SharedZipProvider.deleteExpired(SharedZipProvider.directory(getCacheDir()));
             File data = new File(getNoBackupFilesDir(), number);
             Files.createDirectories(data.toPath());
             File temporary = new File(getCacheDir(), "conversiones");
@@ -131,7 +133,7 @@ public final class BotService extends Service {
             Thread.currentThread().interrupt();
         } catch (IOException error) {
             outcome = "No se pudo iniciar el motor en este dispositivo.";
-            if (!stopRequested) android.util.Log.w("ZtwoM", "Error del motor", error);
+            if (!stopRequested) android.util.Log.w("ZtwoM", "Error de inicio o lectura del motor");
         } finally {
             synchronized (processLock) {
                 if (process != null && process.isAlive()) process.destroy();
