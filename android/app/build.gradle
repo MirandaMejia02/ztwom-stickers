@@ -16,9 +16,16 @@ android {
         applicationId 'io.github.mirandamejia02.ztwom'
         minSdk 26
         targetSdk 36
-        versionCode 16
-        versionName '0.1.15-alpha'
+        versionCode 17
+        versionName '0.1.16-alpha'
         ndk.abiFilters.addAll(abis)
+    }
+
+    buildTypes {
+        release {
+            debuggable false
+            jniDebuggable false
+        }
     }
 
     sourceSets.main {
