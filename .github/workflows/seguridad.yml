@@ -13,7 +13,7 @@ permissions:
 jobs:
   verificar:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,7 +24,17 @@ jobs:
           package-manager-cache: false
       - name: Revisar archivos publicados y Gradle
         run: node tools/revisar-publicacion.mjs
-      - name: Pruebas de retención de enlaces
-        run: node --test privacidad.test.js
       - name: Revisar dependencias de npm sin instalar paquetes
         run: npm audit --package-lock-only --ignore-scripts --audit-level=moderate --registry=https://registry.npmjs.org
+      - name: Instalar el árbol fijado sin ejecutar scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verificar el adaptador de subidas de Android
+        run: python3 android/probar-baileys.py
+      - name: Preparar herramientas de video para las pruebas
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Probar el bot, multimedia, privacidad y sesión
+        run: node --test

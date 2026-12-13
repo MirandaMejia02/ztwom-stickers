@@ -5,33 +5,33 @@ plugins {
 def abis = providers.gradleProperty('ztwomAbi').map { [it] }.getOrElse(['arm64-v8a', 'x86_64'])
 
 android {
-    namespace 'io.github.mirandamejia02.ztwom'
-    compileSdk 36
+    namespace = 'io.github.mirandamejia02.ztwom'
+    compileSdk = 36
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     defaultConfig {
-        applicationId 'io.github.mirandamejia02.ztwom'
-        minSdk 26
-        targetSdk 36
-        versionCode 17
-        versionName '0.1.16-alpha'
+        applicationId = 'io.github.mirandamejia02.ztwom'
+        minSdk = 26
+        targetSdk = 36
+        versionCode 18
+        versionName '0.1.17-alpha'
         ndk.abiFilters.addAll(abis)
     }
 
     buildTypes {
         release {
-            debuggable false
-            jniDebuggable false
+            debuggable = false
+            jniDebuggable = false
         }
     }
 
     sourceSets.main {
-        assets.srcDir layout.buildDirectory.dir('ztwom/assets')
-        abis.each { abi -> assets.srcDir layout.buildDirectory.dir("ztwom/pythonAssets/${abi}") }
-        jniLibs.srcDir layout.buildDirectory.dir('ztwom/jniLibs')
+        assets.srcDir layout.buildDirectory.dir('ztwom/assets').get().asFile
+        abis.each { abi -> assets.srcDir layout.buildDirectory.dir("ztwom/pythonAssets/${abi}").get().asFile }
+        jniLibs.srcDir layout.buildDirectory.dir('ztwom/jniLibs').get().asFile
     }
 
     packaging.jniLibs {

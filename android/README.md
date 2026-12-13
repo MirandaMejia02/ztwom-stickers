@@ -6,14 +6,14 @@ Antes de vincular tu cuenta, leé las [normas de uso responsable](../README.md#u
 
 ## Verificar la descarga
 
-[Descargar la alfa 0.1.16 para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.16-alpha) · [Privacidad](../PRIVACY.md) · [Firma de publicación](FIRMA.md)
+[Descargar la alfa 0.1.17 para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.17-alpha) · [Privacidad](../PRIVACY.md) · [Firma de publicación](FIRMA.md)
 
-Desde esta alfa se utiliza una firma de publicación y se desactiva la depuración. Para pasar desde 0.1.14 o 0.1.15, detené el bot y cerrá la sesión correspondiente en WhatsApp → Dispositivos vinculados. Desinstalá la app anterior, instalá la nueva y volvé a vincular y activar los chats. Se borran los datos de ZtwoM al desinstalar. No hace falta desinstalar WhatsApp.
+La alfa 0.1.17 conserva la firma de publicación de la 0.1.16 y mantiene la depuración desactivada. Si tenés la 0.1.16, detené el bot e instalá el APK encima para conservar la sesión local. Para pasar desde 0.1.14 o 0.1.15, detené el bot y cerrá la sesión correspondiente en WhatsApp → Dispositivos vinculados. Desinstalá la app anterior, instalá la nueva y volvé a vincular y activar los chats. Se borran los datos de ZtwoM al desinstalar. No hace falta desinstalar WhatsApp.
 
 En PowerShell, desde la carpeta de la descarga, ejecutá
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\ZtwoM-Android-0.1.16-alpha-arm64.apk
+Get-FileHash -Algorithm SHA256 .\ZtwoM-Android-0.1.17-alpha-arm64.apk
 ```
 
 Compará los 64 caracteres con la fila de tu archivo en [SHA256SUMS](../SHA256SUMS). En Android podés usar una herramienta local de cálculo SHA-256. Si el resultado difiere, descartá el archivo. El SHA-256 de cada APK cambia entre versiones. La huella del certificado de firma se verifica por separado con `apksigner verify --print-certs`.
@@ -57,10 +57,11 @@ En ZtwoM, revisá cuántos stickers están seleccionados y desmarcá los que que
 
 ## Compilar el APK de prueba
 
-Se requiere JDK 17 o 21, Android SDK 36, Gradle 8.13, Python 3.14 y Node 24 con npm 12. Desde la raíz del repositorio:
+La compilación de referencia usa JDK 21, Android SDK 36, Gradle 9.9.3 (wrapper incluido), Python 3.14 y Node 22.23.5 con npm 10. Desde la raíz del repositorio:
 
 ```sh
-npm ci --ignore-scripts --allow-remote=root
+npm ci --ignore-scripts
+python android/probar-baileys.py
 python -m pip install pyelftools==0.33
 python android/preparar-runtime.py
 ./android/gradlew -p android assembleDebug

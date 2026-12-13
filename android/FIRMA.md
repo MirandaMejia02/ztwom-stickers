@@ -17,7 +17,7 @@ npm.cmd ci --ignore-scripts
 py android/preparar-runtime.py --abi arm64-v8a
 .\android\gradlew.bat -p android -PztwomAbi=arm64-v8a assembleRelease
 .\android\firmar-release.ps1
-py android/verificar-apk.py .\android\app\build\distribucion\ZtwoM-Android-0.1.16-alpha-arm64.apk --certificado 8ab5428c90331c1d0fd33b652a1763e4af631b4c839c9ecb6a6dd66046994521
+py android/verificar-apk.py .\android\app\build\distribucion\ZtwoM-Android-0.1.17-alpha-arm64.apk --certificado 8ab5428c90331c1d0fd33b652a1763e4af631b4c839c9ecb6a6dd66046994521
 ```
 
 El script de firma utiliza la clave existente y genera un APK con su archivo de huella. Para una distribución propia independiente, la opción `-CrearClave` inicializa una identidad nueva en una carpeta que todavía no exista. Usá tu propia huella para verificarla. Nunca recrees la clave para actualizar una instalación existente.

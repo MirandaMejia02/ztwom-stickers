@@ -10,9 +10,6 @@ import time
 from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from elftools.elf.elffile import ELFFile
-
-
 BASE = "https://packages.termux.dev/apt/termux-main/"
 ABIS = {"arm64-v8a": "aarch64", "x86_64": "x86_64"}
 ROOT = Path(__file__).resolve().parent.parent
@@ -128,6 +125,8 @@ def apk_name(name):
 
 
 def prepare_abi(abi, packages):
+    from elftools.elf.elffile import ELFFile
+
     binaries = {}
     notices = {}
     python_files = {}
@@ -207,19 +206,18 @@ def read_ytdlp():
     return payload
 
 
+MODULOS_BAILEYS = (
+    "@whiskeysockets/baileys/lib/Socket/socket.js",
+    "@whiskeysockets/baileys/lib/Utils/messages-media.js",
+)
+
+
 def ajustar_baileys_android(path, data):
-    # Baileys 7.0.2. Estos cambios solo se aplican a la copia que va en el APK.
+    # Baileys 7.2.0 ya reintenta con safeAwaitMediaConn. Estos cambios solo se aplican a la copia que va en el APK.
     patches = {
-        "@whiskeysockets/baileys/lib/Socket/messages-send.js": (
+        "@whiskeysockets/baileys/lib/Socket/socket.js": (
             ("content: [{ tag: 'media_conn', attrs: {} }]\n                });",
              "content: [{ tag: 'media_conn', attrs: {} }]\n                }, 15_000);"),
-            ("mediaConn = (async () => {", "const pendingMediaConn = (async () => {"),
-            ("return node;\n            })();",
-             "return node;\n            })();\n"
-             "            mediaConn = pendingMediaConn;\n"
-             "            void pendingMediaConn.catch(() => {\n"
-             "                if (mediaConn === pendingMediaConn) mediaConn = undefined;\n"
-             "            });"),
         ),
         "@whiskeysockets/baileys/lib/Utils/messages-media.js": (
             ("agent }, redirectCount = 0)",
@@ -277,11 +275,7 @@ def pack_bot():
     dependencies = ROOT / "node_modules"
     if not (dependencies / "@img" / "sharp-wasm32").is_dir():
         raise SystemExit("Instalá las dependencias del bot, incluido sharp-wasm32, antes de preparar el APK.")
-    modulos_baileys = (
-        "@whiskeysockets/baileys/lib/Socket/messages-send.js",
-        "@whiskeysockets/baileys/lib/Utils/messages-media.js",
-    )
-    if not all((dependencies / name).is_file() for name in modulos_baileys):
+    if not all((dependencies / name).is_file() for name in MODULOS_BAILEYS):
         raise ValueError("Faltan los módulos de subida de la versión fijada de Baileys")
     assets = OUTPUT / "assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -296,7 +290,7 @@ def pack_bot():
             if relative.parts[0] == "@img" and re.match(r"sharp(?:-libvips)?-win32-", relative.parts[1]):
                 continue
             dependency = relative.as_posix()
-            if dependency in modulos_baileys:
+            if dependency in MODULOS_BAILEYS:
                 archive.writestr("node_modules/" + dependency, ajustar_baileys_android(dependency, entry.read_bytes()))
             else:
                 archive.write(entry, "node_modules/" + dependency)
