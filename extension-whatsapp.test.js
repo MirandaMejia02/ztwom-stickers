@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { armarZip } from './extension/zip.js';
-import { bloqueZip, puedeCompartir, validarLote, abrirWhatsApp } from './extension/whatsapp.js';
+import { bloqueZip, mostrarDescarga, validarLote, abrirWhatsApp } from './extension/whatsapp.js';
 
 test('reconstruye el ZIP exacto al atravesar varios bloques del puerto', async () => {
   const archivo = armarZip([
@@ -27,11 +27,24 @@ test('respeta los límites de importación de Windows', () => {
   assert.throws(() => validarLote({ size: 10 }, 501), /500/);
 });
 
-test('ofrece el panel nativo solo cuando se puede compartir el archivo', () => {
-  const archivo = new File(['zip'], 'prueba.zip', { type: 'application/zip' });
-  assert.equal(puedeCompartir({}, archivo), false);
-  assert.equal(puedeCompartir({ share() {}, canShare() { throw Error(); } }, archivo), false);
-  assert.equal(puedeCompartir({ share() {}, canShare: ({ files }) => files[0] === archivo }, archivo), true);
+test('muestra solo el ZIP completado y reutiliza el id de descarga', async () => {
+  const vistos = [];
+  const api = {
+    async search({ id }) { return [{ id, state: 'complete', exists: true }]; },
+    show(id) { vistos.push(id); }
+  };
+  assert.equal(await mostrarDescarga(api, 17), true);
+  assert.equal(await mostrarDescarga(api, 17), true);
+  assert.deepEqual(vistos, [17, 17]);
+});
+
+test('si el ZIP desaparece o se interrumpe, permite volver a descargarlo', async () => {
+  for (const resultado of [[], [{ state: 'interrupted' }], [{ state: 'complete', exists: false }]]) {
+    assert.equal(await mostrarDescarga({
+      async search() { return resultado; },
+      show() { assert.fail('No debería abrir el Explorador'); }
+    }, 8), false);
+  }
 });
 
 test('si se deniega el permiso web no abre una pestaña ni transfiere datos', async t => {

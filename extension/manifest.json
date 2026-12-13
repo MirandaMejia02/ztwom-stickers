@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ZtwoM · Exportar stickers de TikTok",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Elegí stickers de TikTok Web, descargalos en ZIP o adjuntalos en WhatsApp Web.",
   "permissions": [
     "activeTab",

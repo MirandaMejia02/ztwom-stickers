@@ -8,12 +8,12 @@ export function validarLote(archivo, cantidad) {
   }
 }
 
-export function puedeCompartir(sistema, archivo) {
-  try {
-    return typeof sistema.share === 'function' && !!sistema.canShare?.({ files: [archivo] });
-  } catch {
-    return false;
-  }
+// Volver a mostrar el mismo archivo evita crear otro ZIP con cada clic.
+export async function mostrarDescarga(descargas, id) {
+  const [archivo] = await descargas.search({ id });
+  if (!archivo || archivo.state !== 'complete' || archivo.exists === false) return false;
+  await descargas.show(id);
+  return true;
 }
 
 // Los puertos de Chromium pueden serializar a JSON. Solo viaja un bloque por solicitud.
