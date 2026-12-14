@@ -259,7 +259,7 @@ async function resolverFacebook(url, signal) {
     throw new ErrorDeVideo('No pude abrir el enlace compartido de Facebook. Probá con el enlace completo a un video público.');
 }
 
-export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false, paraEnviar = false, original = false } = {}) {
+export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false, paraEnviar = false, original = false } = {}, pedido) {
     if (esAndroid && (!python || !archivoYtDlp || !existsSync(python) || !existsSync(archivoYtDlp))) {
         throw new ErrorDeVideo('Falta el descargador en el APK de Android.');
     }
@@ -278,7 +278,7 @@ export async function descargarEnlaceVideo(enlace, archivo, { sinSonido = false,
 
     const cancelar = new AbortController();
     const tiempo = original ? (esAndroid ? 5 : 30) * 60_000 : 45_000;
-    const signal = AbortSignal.any([cancelar.signal, AbortSignal.timeout(tiempo)]);
+    const signal = AbortSignal.any([cancelar.signal, AbortSignal.timeout(tiempo), ...(pedido ? [pedido] : [])]);
     const maxOriginal = esAndroid ? MAX_ORIGINAL_ANDROID_BYTES : MAX_DOCUMENTO_BYTES;
     const maxBytes = original ? maxOriginal : MAX_VIDEO_BYTES;
     const filtroMarca = urlTikTok ? '[format_note!*=?watermarked][format_id!^=download]' : '';

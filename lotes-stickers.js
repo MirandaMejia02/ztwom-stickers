@@ -113,7 +113,7 @@ async function leerImagen(archivo, entrada, hasta) {
     return imagen;
 }
 
-export async function* prepararTandasStickers(ruta, directorio, limites, convertir = convertirStickerImportado) {
+export async function* prepararTandasStickers(ruta, directorio, limites, convertir = convertirStickerImportado, progresivo = false) {
     const archivo = await open(ruta, 'r');
     try {
         const { entradas, hasta } = await leerEntradas(archivo, limites);
@@ -121,33 +121,39 @@ export async function* prepararTandasStickers(ruta, directorio, limites, convert
         const total = Math.ceil(entradas.length / STICKERS_POR_TANDA);
         for (let numero = 1; numero <= total; numero++) {
             const inicio = (numero - 1) * STICKERS_POR_TANDA;
-            const stickers = [];
-            let duplicados = 0;
-            let omitidos = 0;
-            for (const registro of entradas.slice(inicio, inicio + STICKERS_POR_TANDA)) {
-                const imagen = await leerImagen(archivo, registro, hasta);
-                if (!imagen) {
-                    omitidos++;
-                    continue;
-                }
-                const huella = createHash('sha256').update(imagen).digest('hex');
-                if (vistos.has(huella)) {
-                    duplicados++;
-                    continue;
-                }
-                vistos.add(huella);
-                const original = join(directorio, 'entrada' + registro.extension);
-                await writeFile(original, imagen);
-                try {
-                    stickers.push(await convertir(original, directorio, registro.extension, imagen));
-                } catch (error) {
-                    if (!(error instanceof ErrorDeVideo)) throw error;
-                    omitidos++;
-                } finally {
-                    await rm(original, { force: true });
+            const tanda = { numero, total, duplicados: 0, omitidos: 0 };
+            // Android entrega el primero sin guardar hasta 30 WebP a la vez.
+            async function* preparar() {
+                for (const registro of entradas.slice(inicio, inicio + STICKERS_POR_TANDA)) {
+                    const imagen = await leerImagen(archivo, registro, hasta);
+                    if (!imagen) {
+                        tanda.omitidos++;
+                        continue;
+                    }
+                    const huella = createHash('sha256').update(imagen).digest('hex');
+                    if (vistos.has(huella)) {
+                        tanda.duplicados++;
+                        continue;
+                    }
+                    vistos.add(huella);
+                    const original = join(directorio, 'entrada' + registro.extension);
+                    await writeFile(original, imagen);
+                    try {
+                        yield await convertir(original, directorio, registro.extension, imagen);
+                    } catch (error) {
+                        if (!(error instanceof ErrorDeVideo)) throw error;
+                        tanda.omitidos++;
+                    } finally {
+                        await rm(original, { force: true });
+                    }
                 }
             }
-            yield { numero, total, stickers, duplicados, omitidos };
+            if (progresivo) tanda.stickers = preparar();
+            else {
+                tanda.stickers = [];
+                for await (const sticker of preparar()) tanda.stickers.push(sticker);
+            }
+            yield tanda;
         }
     } finally {
         await archivo.close();

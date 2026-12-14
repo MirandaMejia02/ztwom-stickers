@@ -17,7 +17,7 @@ npm.cmd ci --ignore-scripts
 py android/preparar-runtime.py --abi arm64-v8a
 .\android\gradlew.bat -p android -PztwomAbi=arm64-v8a assembleRelease
 .\android\firmar-release.ps1
-py android/verificar-apk.py .\android\app\build\distribucion\ZtwoM-Android-0.1.17-alpha-arm64.apk --certificado 8ab5428c90331c1d0fd33b652a1763e4af631b4c839c9ecb6a6dd66046994521
+py android/verificar-apk.py .\android\app\build\distribucion\ZtwoM-Android-0.1.18-alpha-arm64.apk --certificado 8ab5428c90331c1d0fd33b652a1763e4af631b4c839c9ecb6a6dd66046994521
 ```
 
 El script de firma utiliza la clave existente y genera un APK con su archivo de huella. Para una distribución propia independiente, la opción `-CrearClave` inicializa una identidad nueva en una carpeta que todavía no exista. Usá tu propia huella para verificarla. Nunca recrees la clave para actualizar una instalación existente.
@@ -28,4 +28,4 @@ Por defecto, la clave PKCS#12 y su contraseña protegida con DPAPI se guardan en
 
 El verificador contrasta el archivo con su `.sha256`, la firma con la huella indicada, los permisos, la configuración de distribución y el código propio dentro de `bot.zip` con el checkout actual, normalizando los saltos de línea. También compara yt-dlp con el valor fijado. No reconstruye el APK byte a byte ni audita todas las bibliotecas de terceros.
 
-Las [fuentes y licencias del motor](https://github.com/MirandaMejia02/ztwom-stickers/releases/download/v0.1.14-alpha/ZtwoM-Android-0.1.14-fuentes-dependencias.zip) se reutilizan de la alfa 0.1.14. No cambiaron los archivos de bloqueo de npm y Termux, la versión de yt-dlp ni los parches de Baileys. El preparador añade el módulo de privacidad de ZtwoM al paquete de esta versión.
+Las [fuentes y licencias del motor](https://github.com/MirandaMejia02/ztwom-stickers/releases/download/v0.1.14-alpha/ZtwoM-Android-0.1.14-fuentes-dependencias.zip) se reutilizan de la alfa 0.1.14. Los bloqueos de npm y Termux, yt-dlp y los parches de Baileys se mantienen respecto a la 0.1.17. Para la 0.1.18 se preparó un ZIP complementario con los módulos JavaScript del APK, las licencias incluidas, el archivo de bloqueo y el script de preparación.

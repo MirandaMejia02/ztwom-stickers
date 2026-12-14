@@ -1,3 +1,6 @@
+import { crearColaMovil, CONTROLES } from './cola-movil.js';
+import { Pedido } from './cola.js';
+import { avisoSubida, falloSubida } from './subidas.js';
 import { crearEnlacesRecientes } from './privacidad.js';
 import * as baileys from '@whiskeysockets/baileys';
 import { mkdtemp, readFile, rm, stat, statfs } from 'node:fs/promises';
@@ -29,23 +32,7 @@ const PAUSA_ENTRE_TANDAS_MS = 10_000;
 const MAX_CHATS_ANDROID = 2;
 // El archivo y la copia para remux o cifrado pueden coexistir.
 const ESPACIO_ORIGINAL_ANDROID = 2 * MAX_ORIGINAL_ANDROID_BYTES + 1024 * 1024;
-let trabajoMovilEnCurso = false;
-let pedidoMovilEnEspera;
 let descargaOriginalEnCurso = false;
-
-async function ejecutarTurnoMovil(pedido) {
-    trabajoMovilEnCurso = true;
-    try {
-        return await pedido.ejecutar();
-    } finally {
-        trabajoMovilEnCurso = false;
-        const siguiente = pedidoMovilEnEspera;
-        pedidoMovilEnEspera = undefined;
-        if (siguiente?.puedeProcesar()) {
-            void ejecutarTurnoMovil(siguiente).catch(siguiente.reportarFallo);
-        }
-    }
-}
 
 async function espacioDisponible(directorio) {
     const { bsize, bavail } = await statfs(directorio);
@@ -93,6 +80,11 @@ function ayudaGrupo(automatico) {
     const aceptaEnlaces = process.env.ZTWOM_WITHOUT_LINKS !== '1';
     return [
         '*Comandos del bot*',
+        ...(perfilMovil ? [
+            '/pausar — deja tus pedidos en pausa y permite pedir otro.',
+            '/seguir — reanuda lo pausado.',
+            '/detener — cancela tus pedidos de este chat. El dueño puede controlar toda la fila del chat.',
+        ] : []),
         '',
         '/sticker — sticker animado mudo.',
         '/stickersonido — sticker animado con audio.',
@@ -205,22 +197,22 @@ async function aliasChatPrivado(sock, key, chats, adminJid) {
     return [...new Set([pn, lid, ...ids].filter(perteneceAlChat))];
 }
 
-async function descargarVideo(msg, archivo) {
+async function descargarVideo(msg, archivo, pedido) {
     if (Number(msg.message.videoMessage.fileLength) > MAX_VIDEO_BYTES) {
         throw new ErrorDeVideo(AVISO_VIDEO_PESADO);
     }
 
-    const signal = AbortSignal.timeout(30_000);
+    const signal = AbortSignal.any([pedido, AbortSignal.timeout(30_000)]);
     const descarga = await baileys.downloadMediaMessage(msg, 'stream', { options: { signal } });
     await guardarVideo(descarga, archivo, signal);
 }
 
-async function descargarZipStickers(msg, archivo) {
+async function descargarZipStickers(msg, archivo, pedido) {
     const aviso = avisoZipGrande(limitesZip);
     if (Number(msg.message.documentMessage.fileLength) > limitesZip.bytes) {
         throw new ErrorDeVideo(aviso);
     }
-    const signal = AbortSignal.timeout(perfilMovil ? 180_000 : 30_000);
+    const signal = AbortSignal.any([pedido, AbortSignal.timeout(perfilMovil ? 180_000 : 30_000)]);
     const descarga = await baileys.downloadMediaMessage(msg, 'stream', { options: { signal } });
     await guardarVideo(descarga, archivo, signal, { maxBytes: limitesZip.bytes, aviso });
 }
@@ -228,30 +220,49 @@ async function descargarZipStickers(msg, archivo) {
 export function crearProcesador(sock, {
     adminJid, chats, gruposPath, sinAuto = new Set(), descargar = descargarVideo, descargarEnlace = descargarEnlaceVideo,
     descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
-    pausarEntreTandas = () => esperar(PAUSA_ENTRE_TANDAS_MS),
+    pausarEntreTandas = signal => esperar(PAUSA_ENTRE_TANDAS_MS, undefined, { signal }),
+    pausaSubida = () => undefined,
     hayConexion = () => true, espacioLibre = espacioDisponible,
 }) {
     const enlacesRecientes = crearEnlacesRecientes();
     let loteEnCurso = false;
 
-    async function programarMultimedia(msg, idsChat, puedeProcesar, ejecutar) {
-        if (!perfilMovil) return ejecutar();
-        if (!puedeProcesar()) return false;
-        const pedido = {
-            idsChat, puedeProcesar, ejecutar,
-            reportarFallo: error => sock.logger.warn('Falló un pedido en espera.'),
-        };
-        if (!trabajoMovilEnCurso) return ejecutarTurnoMovil(pedido);
+    const progreso = fase => {
+        if (perfilMovil) console.log(`Android video: ${fase}`);
+    };
+    const cola = crearColaMovil(progreso);
+    const autores = key => (baileys.isJidGroup(key.remoteJid)
+        ? [key.participant, key.participantAlt] : [key.remoteJid, key.remoteJidAlt])
+        .filter(Boolean).map(baileys.jidNormalizedUser);
+    const idActivo = ids => ids.find(id => chats.has(id));
 
-        if (pedidoMovilEnEspera && !pedidoMovilEnEspera.puedeProcesar()) pedidoMovilEnEspera = undefined;
-        const entra = !pedidoMovilEnEspera;
-        if (entra) pedidoMovilEnEspera = pedido;
-        await sock.sendMessage(msg.key.remoteJid, {
-            text: entra
-                ? 'Tu pedido quedó en espera. Lo voy a procesar cuando termine el actual.'
-                : 'Ya hay un pedido en espera. Probá cuando se libere el turno.',
-        }, { quoted: msg });
-        return entra;
+    async function programarMultimedia(msg, idsChat, puedeProcesar, ejecutar) {
+        if (!perfilMovil) return ejecutar(new Pedido());
+        if (!puedeProcesar()) return false;
+        const responder = text => sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
+        const limite = pausaSubida();
+        if (limite) {
+            await responder(avisoSubida(limite));
+            return false;
+        }
+        const orden = cola.agregar(idActivo(idsChat), msg.key.fromMe ? [] : autores(msg.key), async pedido => {
+            if (!puedeProcesar()) return false;
+            const espera = pausaSubida();
+            if (espera) {
+                await responder(avisoSubida(espera));
+                return false;
+            }
+            try {
+                return await ejecutar(pedido);
+            } finally {
+                if (pedido.signal.aborted && puedeProcesar()) await reaccionar(sock, msg.key, '🛑');
+            }
+        });
+        if (orden && !orden.espera) return orden.resultado;
+        orden?.resultado.catch(() => sock.logger.warn('Falló un pedido en espera.'));
+        await responder(orden ? 'Tu pedido quedó en espera. Lo voy a procesar cuando termine el actual.'
+            : 'Ya hay un pedido en espera. Probá cuando se libere el turno.');
+        return Boolean(orden);
     }
 
     async function solicitarImportacion(msg, documento, claveDocumento, idsChat, puedeProcesar) {
@@ -261,10 +272,10 @@ export function crearProcesador(sock, {
             await sock.sendMessage(msg.key.remoteJid, { text: AYUDA_IMPORTAR }, { quoted: msg });
             return false;
         }
-        return programarMultimedia(msg, idsChat, puedeProcesar, () => importarLote(msg, documento, claveDocumento, puedeProcesar));
+        return programarMultimedia(msg, idsChat, puedeProcesar, pedido => importarLote(msg, documento, claveDocumento, puedeProcesar, pedido));
     }
 
-    async function importarLote(msg, documento, claveDocumento, puedeProcesar) {
+    async function importarLote(msg, documento, claveDocumento, puedeProcesar, pedido) {
         const { key } = msg;
         const chatId = key.remoteJid;
         const responder = text => sock.sendMessage(chatId, { text }, { quoted: msg });
@@ -280,21 +291,30 @@ export function crearProcesador(sock, {
             await reaccionar(sock, key, '⌛️');
             temporal = await mkdtemp(join(tmpdir(), 'bot-stickers-'));
             const archivo = join(temporal, 'lote.zip');
-            await descargarZip({ key: claveDocumento, message: { documentMessage: documento } }, archivo);
+            progreso('zip');
+            await pedido.etapa(signal => descargarZip({ key: claveDocumento, message: { documentMessage: documento } }, archivo, signal));
             let duplicados = 0;
             let omitidos = 0;
-            for await (const tanda of prepararTandas(archivo, temporal, limitesZip)) {
+            const convertir = (ruta, dir, extension, bytes) => pedido.etapa(signal =>
+                convertirStickerImportado(ruta, dir, extension, bytes, { signal }));
+            for await (const tanda of prepararTandas(archivo, temporal, limitesZip, convertir, perfilMovil)) {
+                await pedido.esperar();
+                progreso(`tanda ${tanda.numero}/${tanda.total}`);
                 if (perfilMovil && !puedeProcesar()) return false;
-                duplicados += tanda.duplicados;
-                omitidos += tanda.omitidos;
-                for (const { webpBuffer, isAnimated } of tanda.stickers) {
+                const antes = enviados;
+                for await (const { webpBuffer, isAnimated } of tanda.stickers) {
+                    await pedido.esperar();
                     if (perfilMovil && !puedeProcesar()) return false;
                     await sock.sendMessage(chatId, { sticker: webpBuffer, isAnimated }, { quoted: msg });
                     enviados++;
+                    if (enviados === 1 || enviados % 5 === 0) progreso(`enviados ${enviados}`);
                 }
-                if (tanda.numero < tanda.total && tanda.stickers.length && (!perfilMovil || puedeProcesar())) {
+                duplicados += tanda.duplicados;
+                omitidos += tanda.omitidos;
+                await pedido.esperar();
+                if (tanda.numero < tanda.total && enviados > antes && (!perfilMovil || puedeProcesar())) {
                     await responder(`Tanda ${tanda.numero}/${tanda.total} lista. Van ${enviados} stickers.`);
-                    await pausarEntreTandas();
+                    await pedido.etapa(pausarEntreTandas);
                 }
                 if (perfilMovil && !puedeProcesar()) return false;
             }
@@ -306,11 +326,19 @@ export function crearProcesador(sock, {
             await responder(`Envié ${enviados} ${enviados === 1 ? 'sticker' : 'stickers'}.` +
                 (detalles.length ? ` Omití ${detalles.join(' y ')}.` : ''));
             await reaccionar(sock, key, '✅');
+            progreso('listo');
             return true;
         } catch (error) {
+            if (pedido.signal.aborted) return false;
+            progreso('error de zip');
             if (!(error instanceof ErrorDeVideo)) sock.logger.warn('No se pudo importar el lote.');
             if (perfilMovil && !puedeProcesar()) return false;
             await reaccionar(sock, key, '');
+            if (falloSubida(error)) {
+                progreso('error de subida');
+                await responder((enviados ? `Ya envié ${enviados}. ` : '') + avisoSubida(error));
+                return false;
+            }
             await responder(enviados ? `El envío se interrumpió después de entregar ${enviados} stickers.` :
                 error instanceof ErrorDeVideo ? error.message : 'No pude descargar o enviar el lote. Volvé a intentarlo.');
             return false;
@@ -323,7 +351,11 @@ export function crearProcesador(sock, {
         }
     }
 
-    async function procesarComando(msg) {
+    async function procesarComando(msg, enCurso) {
+        function despachar(tarea) {
+            if (!enCurso) return tarea;
+            enCurso.push(tarea.catch(() => sock.logger.warn('Falló el procesamiento del pedido.')));
+        }
         const { key } = msg;
         const chatId = key?.remoteJid;
         const esGrupo = baileys.isJidGroup(chatId);
@@ -338,7 +370,7 @@ export function crearProcesador(sock, {
         const privado = esChatPrivado(chatId);
         const control = !editada && argumentos.length === 0 && (comando === '/activar' || comando === '/desactivar');
         const privadoMovil = perfilMovil && privado;
-        if (privadoMovil && !control && comando !== '/ayuda' && comando !== COMANDO_IMPORTAR
+        if (privadoMovil && !control && !CONTROLES.has(comando) && comando !== '/ayuda' && comando !== COMANDO_IMPORTAR
             && !COMANDOS.has(comando) && !leerSolicitud(texto).enlace) return;
         const idsChat = privadoMovil ? await aliasChatPrivado(sock, key, chats, adminJid) : [chatId];
         const estaActivo = () => perfilMovil
@@ -347,6 +379,15 @@ export function crearProcesador(sock, {
         const puedeProcesar = () => hayConexion() && estaActivo();
         const esAdmin = () => perfilMovil ? key.fromMe === true : esCuenta(sock, key, adminJid);
 
+        if (perfilMovil && !editada && !argumentos.length && CONTROLES.has(comando)) {
+            if (!puedeProcesar() || (!esGrupo && !privado)) return;
+            const n = cola.controlar(comando, idActivo(idsChat), autores(key), key.fromMe === true);
+            const accion = comando === '/pausar' ? 'Pausé' : comando === '/seguir' ? 'Reanudé' : 'Cancelé';
+            const text = n ? `${accion} ${n} ${n === 1 ? 'pedido' : 'pedidos'} en este chat.`
+                : 'No hay pedidos que puedas controlar con ese comando en este chat.';
+            await sock.sendMessage(chatId, { text }, { quoted: msg });
+            return;
+        }
         if (!editada && comando === COMANDO_IMPORTAR) {
             if (!esGrupo && !privado) return;
             if (perfilMovil ? !estaActivo()
@@ -356,7 +397,7 @@ export function crearProcesador(sock, {
             const clave = contenido?.documentMessage ? key : {
                 remoteJid: chatId, id: contexto?.stanzaId, participant: contexto?.participant,
             };
-            return solicitarImportacion(msg, argumentos.length ? undefined : documento, clave, idsChat, puedeProcesar);
+            return despachar(solicitarImportacion(msg, argumentos.length ? undefined : documento, clave, idsChat, puedeProcesar));
         }
         if (!esGrupo && !privadoMovil) return;
         if (control) {
@@ -375,12 +416,10 @@ export function crearProcesador(sock, {
             if (!activar) for (const id of idsChat) nuevosChats.delete(id);
             guardarGrupos(gruposPath, nuevosChats, sinAuto);
             if (alta) chats.add(alta);
+            if (perfilMovil && !activar) cola.controlar('/detener', idActivo(idsChat), [], true);
             if (!activar) for (const id of idsChat) {
                 chats.delete(id);
                 enlacesRecientes.olvidar(id);
-            }
-            if (perfilMovil && !activar && pedidoMovilEnEspera?.idsChat.some(id => idsChat.includes(id))) {
-                pedidoMovilEnEspera = undefined;
             }
             const texto = activar
                 ? 'Bot activado. Escribí /ayuda para ver los comandos.'
@@ -478,9 +517,9 @@ export function crearProcesador(sock, {
             await sock.sendMessage(chatId, { text: AYUDA_DESCARGA }, { quoted: solicitudWhatsApp });
             return;
         }
-        return programarMultimedia(solicitudWhatsApp, idsChat, puedeProcesar, ejecutarVideo);
+        return despachar(programarMultimedia(solicitudWhatsApp, idsChat, puedeProcesar, ejecutarVideo));
 
-        async function ejecutarVideo() {
+        async function ejecutarVideo(pedido) {
             const conversionMovil = perfilMovil;
             const reservarOriginal = descargaOriginal && !conversionMovil;
             if (reservarOriginal) {
@@ -495,9 +534,13 @@ export function crearProcesador(sock, {
             let temporal;
             let fallo;
             let fase = 'descarga';
-            const mostrarFase = estado => {
-                if (conversionMovil) console.log(`Android video: ${estado}`);
-            };
+            async function entregar() {
+                await pedido.esperar();
+                if (perfilMovil && !puedeProcesar()) return false;
+                pedido.entregando = true;
+                return true;
+            }
+            const mostrarFase = progreso;
             try {
                 mostrarFase(fase);
                 await reaccionar(sock, key, '⌛️');
@@ -513,11 +556,11 @@ export function crearProcesador(sock, {
                         id: contexto.stanzaId,
                         participant: contexto.participant,
                     };
-                    await descargar({ key: videoKey, message: { videoMessage: video } }, archivo);
+                    await pedido.etapa(signal => descargar({ key: videoKey, message: { videoMessage: video } }, archivo, signal));
                 } else {
-                    const descarga = await descargarEnlace(enlace.href, archivo, {
+                    const descarga = await pedido.etapa(signal => descargarEnlace(enlace.href, archivo, {
                         sinSonido, paraEnviar: descargaDirecta, original: descargaOriginal,
-                    });
+                    }, signal));
                     foto = descarga?.foto;
                 }
                 if (conversionMovil && !puedeProcesar()) {
@@ -525,6 +568,7 @@ export function crearProcesador(sock, {
                     return false;
                 }
                 if (foto && descargaDirecta) {
+                    if (!await entregar()) return false;
                     fase = 'envio de foto';
                     mostrarFase(fase);
                     const { url, mimetype, fileName } = foto;
@@ -545,30 +589,33 @@ export function crearProcesador(sock, {
                         mostrarFase('listo');
                         return false;
                     }
+                    if (!await entregar()) return false;
                     fase = 'envio de video';
                     mostrarFase(fase);
                     await sock.sendMessage(chatId, {
                         document: { url: archivo }, fileName: nombreDescargaDirecta ?? 'TikTok.mp4', mimetype: 'video/mp4',
                     }, { quoted: solicitudWhatsApp, mediaUploadTimeoutMs: 120_000 });
                 } else if (descargaDirecta) {
-                    const videoWhatsApp = await prepararVideoParaWhatsApp(archivo);
+                    const videoWhatsApp = await pedido.etapa(signal => prepararVideoParaWhatsApp(archivo, signal));
                     if (conversionMovil && !puedeProcesar()) {
                         mostrarFase('listo');
                         return false;
                     }
+                    if (!await entregar()) return false;
                     fase = 'envio de video';
                     mostrarFase(fase);
                     await sock.sendMessage(chatId, videoWhatsApp, { quoted: solicitudWhatsApp, mediaUploadTimeoutMs: 45_000 });
                 } else {
                     fase = 'conversion';
                     mostrarFase(fase);
-                    const medios = foto
-                        ? await convertirStickerImportado(foto.url, temporal, extname(foto.fileName), await readFile(foto.url), { fijo: true })
-                        : await convertirVideo(archivo, temporal, ajustes.inicio, { ...ajustes.opciones, sinSonido, perfilMovil });
+                    const medios = await pedido.etapa(async signal => foto
+                        ? await convertirStickerImportado(foto.url, temporal, extname(foto.fileName), await readFile(foto.url), { fijo: true, signal })
+                        : await convertirVideo(archivo, temporal, ajustes.inicio, { ...ajustes.opciones, sinSonido, perfilMovil, signal }));
                     if (conversionMovil && !puedeProcesar()) {
                         mostrarFase('listo');
                         return false;
                     }
+                    if (!await entregar()) return false;
                     fase = sinSonido ? 'envio' : 'envio con audio';
                     mostrarFase(fase);
                     if (sinSonido) {
@@ -582,6 +629,7 @@ export function crearProcesador(sock, {
                 }
                 mostrarFase('listo');
             } catch (error) {
+                if (pedido.signal.aborted || (conversionMovil && !puedeProcesar())) return false;
                 const errorEnvioMovil = conversionMovil && !descargaDirecta && fase.startsWith('envio');
                 const detalle = errorEnvioMovil ? detalleEnvio(error) : '';
                 mostrarFase(errorEnvioMovil ? `error de envio (${detalle})` : `error de ${fase}`);
@@ -599,7 +647,10 @@ export function crearProcesador(sock, {
                         : 'No pude enviar el video. Probá con otro enlace.')
                     : conversionMovil ? mensajeMovil[fase] : 'No pude generar el sticker. Probá con otro video.';
                 fallo = error instanceof ErrorDeVideo ? error.message : mensajeError;
-                if (detalle) fallo += ` Detalle del envío: ${detalle}.`;
+                if (falloSubida(error)) {
+                    fallo = avisoSubida(error);
+                    mostrarFase('error de subida');
+                } else if (detalle) fallo += ` Detalle del envío: ${detalle}.`;
             } finally {
                 try {
                     if (temporal) await rm(temporal, { recursive: true, force: true, maxRetries: 3 });
@@ -618,9 +669,17 @@ export function crearProcesador(sock, {
         }
     }
 
+    if (perfilMovil) procesarComando.lote = async mensajes => {
+        const enCurso = [];
+        for (const msg of mensajes) {
+            if (!hayConexion()) break;
+            await procesarComando(msg, enCurso).catch(() => sock.logger.warn('Falló un comando.'));
+        }
+        await Promise.all(enCurso);
+    };
     procesarComando.cancelarTodo = () => {
         enlacesRecientes.cerrar();
-        if (pedidoMovilEnEspera && !pedidoMovilEnEspera.puedeProcesar()) pedidoMovilEnEspera = undefined;
+        cola.cerrar();
     };
     return procesarComando;
 }

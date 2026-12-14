@@ -76,7 +76,7 @@ public final class BotService extends Service {
                 return;
             }
             File runtime = new File(getCodeCacheDir(), "motor");
-            if (!new File(runtime, ".preparado").isFile() && !stopRequested) {
+            if (!new File(runtime, ".preparado-018").isFile() && !stopRequested) {
                 update("Preparando el motor por primera vez…", "");
             }
             unpackBot(runtime);
@@ -168,10 +168,13 @@ public final class BotService extends Service {
             update("Recibiendo mensajes pendientes de WhatsApp…", "");
         } else if (line.startsWith("WhatsApp aceptó")) {
             update("Abriendo la sesión…", "");
-        } else if (line.equals("Reconectando con WhatsApp.")) {
+        } else if (line.equals("Bot conectado. Sincronización pendiente.")) {
+            connected = true;
+            update("Conectado. Sincronización pendiente…", "");
+        } else if (line.matches("Reconectando en [0-9]{1,2} s[.]")) {
             connected = false;
             startedAt = SystemClock.elapsedRealtime();
-            update("Reconectando con WhatsApp…", "");
+            update(line, "");
         } else if (line.matches("WhatsApp cerró la conexión( antes de mostrar el código)?( \\(\\d{3}\\))?\\.")) {
             connected = false;
             connectionFailure = line;
@@ -185,7 +188,21 @@ public final class BotService extends Service {
                 update("Conectado. Falló el sticker " + stage.substring("error de envio ".length()) + ".", "");
                 return;
             }
+            if (stage.matches("tanda [0-9]{1,3}/[0-9]{1,3}")) {
+                update("Importando " + stage, "");
+                return;
+            }
+            if (stage.matches("enviados [0-9]{1,3}")) {
+                update("Stickers enviados " + stage.substring(9), "");
+                return;
+            }
             String status = switch (stage) {
+                case "pausa" -> "Cola pausada. Usá /seguir para reanudar.";
+                case "espera" -> "Procesando. Hay otro pedido en espera.";
+                case "reanudando" -> "Reanudando la cola…";
+                case "zip" -> "Descargando ZIP…";
+                case "error de zip" -> "Conectado. Se interrumpió la importación.";
+                case "error de subida" -> "Conectado. Subida fallida. Revisá el aviso en el chat.";
                 case "descarga" -> "Descargando video…";
                 case "envio de video" -> "Enviando video a WhatsApp…";
                 case "envio de foto" -> "Enviando foto a WhatsApp…";
@@ -204,7 +221,7 @@ public final class BotService extends Service {
     }
 
     private void unpackBot(File runtime) throws IOException {
-        File marker = new File(runtime, ".preparado");
+        File marker = new File(runtime, ".preparado-018");
         if (marker.isFile()) return;
         Files.createDirectories(runtime.toPath());
         var assets = Arrays.asList(getAssets().list(""));
@@ -253,7 +270,7 @@ public final class BotService extends Service {
         var open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         var stop = PendingIntent.getService(this, 1, new Intent(this, BotService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL).setContentTitle("ZtwoM")
-            .setContentText(message).setSmallIcon(R.drawable.ic_ztwom).setOngoing(true)
+            .setOnlyAlertOnce(true).setContentText(message).setSmallIcon(R.drawable.ic_ztwom).setOngoing(true)
             .setContentIntent(open).addAction(new Notification.Action.Builder(null, "Detener", stop).build()).build();
     }
 
