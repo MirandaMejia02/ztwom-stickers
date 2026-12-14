@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { convertirStickerImportado, ErrorDeVideo } from './media.js';
-import { enOrden } from './cola.js';
+import { enOrden } from '../cola.js';
 
 export const COMANDO_IMPORTAR = '/importarstickers';
 export const MAX_ZIP_STICKERS = 100 * 1024 * 1024;

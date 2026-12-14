@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { access, writeFile } from 'node:fs/promises';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { crearProcesador } from './bot.js';
-import { limitarParalelismo, Pedido } from './cola.js';
+import { limitarParalelismo, Pedido } from '../cola.js';
 
 const grupo = '123456789012345678@g.us';
 const otro = '123456789012345679@g.us';

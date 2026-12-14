@@ -1,3 +1,4 @@
+import { avisoSubida, falloSubida } from '../subidas.js';
 import { crearEnlacesRecientes } from '../privacidad.js';
 import * as baileys from '@whiskeysockets/baileys';
 import { mkdtemp, readFile, rm, stat, statfs } from 'node:fs/promises';
@@ -6,7 +7,7 @@ import { extname, join } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { enviarStickerConSonido } from '../envio-sticker.js';
 import { guardarGrupos } from '../grupos.js';
-import { Pedido, limitarParalelismo } from './cola.js';
+import { Pedido, limitarParalelismo } from '../cola.js';
 import { AVISO_VIDEO_PESADO, componerFotoConAudio, convertirStickerImportado, convertirVideo, ErrorDeVideo, formatoAudioAdjunto, guardarVideo, MAX_DOCUMENTO_BYTES, MAX_VIDEO_BYTES, prepararVideoParaWhatsApp } from './media.js';
 import { ayudaOpciones, COMANDO_CON_SONIDO, COMANDO_MUDO, esModoAvanzado, leerOpciones } from '../opciones-sticker.js';
 import { descargarEnlaceVideo, enlaceFacebook, enlaceInstagram, enlaceTikTok, enlaceX } from './descargas.js';
@@ -126,7 +127,7 @@ async function descargarZipStickers(msg, archivo, signal) {
 
 export function crearProcesador(sock, {
     adminJid, chats, gruposPath, sinAuto = new Set(), descargar = descargarVideo, descargarFoto = descargarImagen,
-    descargarEnlace = descargarEnlaceVideo,
+    descargarEnlace = descargarEnlaceVideo, pausaSubida = () => undefined,
     descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
     pausarEntreTandas = signal => esperar(PAUSA_ENTRE_TANDAS_MS, undefined, { signal }),
 }) {
@@ -173,6 +174,11 @@ export function crearProcesador(sock, {
             ['application/zip', 'application/x-zip-compressed'].includes(documento?.mimetype);
         if (!esZip || !claveDocumento?.id) {
             await responder(AYUDA_IMPORTAR);
+            return false;
+        }
+        const limite = pausaSubida();
+        if (limite) {
+            await responder(avisoSubida(limite));
             return false;
         }
         if (loteEnCurso) {
@@ -239,8 +245,13 @@ export function crearProcesador(sock, {
             if (pedido.signal.aborted && !falloEnvio) return false;
             if (!(error instanceof ErrorDeVideo)) sock.logger.warn('No se pudo importar el lote.');
             await reaccionar(sock, key, '');
-            await responder(enviados ? `El envío se interrumpió después de entregar ${enviados} stickers.` :
-                error instanceof ErrorDeVideo ? error.message : 'No pude descargar o enviar el lote. Volvé a intentarlo.');
+            const parcial = enviados ? `El envío se interrumpió después de entregar ${enviados} ${enviados === 1 ? 'sticker' : 'stickers'}.` : '';
+            if (falloSubida(error)) {
+                console.error('Falló la subida del lote a WhatsApp.', error.estado ?? '');
+                await responder([parcial, avisoSubida(error)].filter(Boolean).join(' '));
+            } else {
+                await responder(parcial || (error instanceof ErrorDeVideo ? error.message : 'No pude descargar o enviar el lote. Volvé a intentarlo.'));
+            }
             return false;
         } finally {
             try {
@@ -377,6 +388,11 @@ export function crearProcesador(sock, {
             enlacesRecientes.guardar(claveReciente, chatId, key.id, solicitud.enlace);
         }
         if (!solicitud.comando && (nombreDescargaDirecta || sinAuto.has(chatId))) return;
+        const limite = pausaSubida();
+        if (limite) {
+            if (solicitud.comando) await sock.sendMessage(chatId, { text: avisoSubida(limite) }, { quoted: solicitudWhatsApp });
+            return false;
+        }
         if (descargaOriginal) {
             if (descargaOriginalEnCurso) {
                 await sock.sendMessage(chatId, {
@@ -468,11 +484,12 @@ export function crearProcesador(sock, {
             return true;
         } catch (error) {
             if (pedido.signal.aborted) return false;
-            if (!(error instanceof ErrorDeVideo)) console.error('No se pudo completar el pedido de multimedia.');
+            if (falloSubida(error)) console.error('Falló la subida a WhatsApp.', error.estado ?? '');
+            else if (!(error instanceof ErrorDeVideo)) console.error('No se pudo completar el pedido de multimedia.');
             const mensajeError = descargaDirecta
                 ? 'No pude enviar el video. Probá con otro enlace.'
                 : 'No pude generar el sticker. Probá con otro video.';
-            const text = error instanceof ErrorDeVideo ? error.message : mensajeError;
+            const text = falloSubida(error) ? avisoSubida(error) : error instanceof ErrorDeVideo ? error.message : mensajeError;
             await reaccionar(sock, key, '');
             await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
             return false;
