@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { buildWhatsAppStickerMeta, injectWhatsAppExif, readWebpChunks } from 'wa-sound-sticker/webp';
-import { enOrden, limitarParalelismo } from './cola.js';
+import { enOrden, limitarParalelismo } from '../cola.js';
 
 import { ErrorDeVideo, ffmpeg, ffprobe, MAX_SEGUNDOS, MAX_VIDEO_BYTES, SEGUNDOS_ANIMACION_LOOP } from '../media.js';
 export { AVISO_VIDEO_PESADO, ErrorDeVideo, ffmpeg, ffprobe, guardarVideo, MAX_DOCUMENTO_BYTES, MAX_VIDEO_BYTES } from '../media.js';

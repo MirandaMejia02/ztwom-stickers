@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { crc32 } from 'node:zlib';
 import { crearProcesador } from './bot.js';
-import { enOrden, limitarParalelismo } from './cola.js';
+import { enOrden, limitarParalelismo } from '../cola.js';
 import { prepararTandasStickers } from './lotes-stickers.js';
 import { ErrorDeVideo } from './media.js';
 

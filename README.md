@@ -183,3 +183,9 @@ El bot se conecta mediante [Baileys](https://github.com/WhiskeySockets/Baileys) 
 El acceso mediante Baileys depende de la compatibilidad con WhatsApp Web.
 
 El código se publica bajo la [licencia MIT](LICENSE). Podés usarlo, modificarlo y compartirlo conservando el aviso de copyright y el texto de la licencia.
+
+### Si falla la subida de un archivo en Windows
+
+El bot sube un archivo a la vez. Si WhatsApp devuelve HTTP 429, respeta el tiempo indicado por el servidor. Si falta ese dato, espera cinco minutos y duplica el plazo ante rechazos consecutivos hasta una hora. Si todos los servidores fallan y el último devuelve 5xx, la pausa predeterminada es de un minuto. La pausa afecta a los archivos de todos los chats del proceso. Podés seguir usando los comandos de texto. Volvé a pedir el archivo al terminar la espera.
+
+Para comprobar la subida con el bot detenido y la sesión vinculada, ejecutá `.\.runtime\node\npm.cmd start -- --probar-subida`. El bot cifra y sube un WebP de prueba a WhatsApp sin enviarlo a un chat y queda en ejecución. Evitá iniciar otra instancia.

@@ -29,7 +29,11 @@ const logger = pino({ level: 'silent' });
 const vincularConCodigo = process.argv.includes('--codigo');
 const perfilMovil = process.env.ZTWOM_ANDROID_MEDIA === '1';
 // El APK incluye solo el procesador de la raíz y omite la carpeta windows.
-const crearBot = process.platform === 'win32' && !perfilMovil
+const windows = process.platform === 'win32' && !perfilMovil;
+const medios = windows ? await import('./subidas.js') : null;
+const subidas = medios?.crearControlSubidas();
+let probar = windows && process.argv.includes('--probar-subida');
+const crearBot = windows
     ? (await import('./windows/bot.js')).crearProcesador
     : crearProcesador;
 const filtrarAndroid = perfilMovil ? crearFiltroEventosAndroid() : null;
@@ -68,7 +72,8 @@ async function iniciarBot() {
     let disponible = false;
     let pendientesRecibidos = false;
     let listoAnunciado = false;
-    const procesar = crearBot(sock, { adminJid, chats, gruposPath, sinAuto, hayConexion: () => disponible });
+    medios?.instalarSubida(sock, subidas);
+    const procesar = crearBot(sock, { pausaSubida: subidas?.pausa, adminJid, chats, gruposPath, sinAuto, hayConexion: () => disponible });
     const pendientesAndroid = [];
     sock.ev.on('creds.update', () => {
         guardado = guardado.then(saveCreds).catch(error => {
@@ -108,6 +113,13 @@ async function iniciarBot() {
                 void responderAndroid(pendientesAndroid.splice(0));
             } else {
                 console.log('Bot conectado.');
+                if (probar) {
+                    probar = false;
+                    medios.probarSubida(sock.waUploadToServer).then(
+                        () => console.log('Prueba de subida a WhatsApp correcta.'),
+                        error => console.error('Prueba fallida.', error?.code === 'WA_UPLOAD_FAILED' ? error.message : 'Error de subida.'),
+                    );
+                }
             }
         }
         if (perfilMovil && connection !== 'close') anunciarListoAndroid();
