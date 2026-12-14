@@ -87,5 +87,9 @@ export function crearColaMovil(informar) {
             p.turno.resolve();
         }
     }
-    return { agregar, controlar, cerrar };
+    function estado(chat) {
+        const lista = [...pendientes].filter(p => p.chat === chat && !p.signal.aborted);
+        return { total: lista.length, pausados: lista.filter(p => p.pausado).length };
+    }
+    return { agregar, controlar, cerrar, estado };
 }

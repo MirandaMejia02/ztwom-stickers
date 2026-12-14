@@ -26,6 +26,7 @@ import java.util.zip.ZipInputStream;
 public final class BotService extends Service {
     static final String STOP = "io.github.mirandamejia02.ztwom.STOP";
     private static final String CHANNEL = "ztwom-bot";
+    private static final String RUNTIME_MARKER = ".preparado-019";
     private static final int NOTIFICATION_ID = 1;
     record State(String message, String code, boolean running) {}
     static volatile State state = new State("Detenido", "", false);
@@ -76,7 +77,7 @@ public final class BotService extends Service {
                 return;
             }
             File runtime = new File(getCodeCacheDir(), "motor");
-            if (!new File(runtime, ".preparado-018").isFile() && !stopRequested) {
+            if (!new File(runtime, RUNTIME_MARKER).isFile() && !stopRequested) {
                 update("Preparando el motor por primera vez…", "");
             }
             unpackBot(runtime);
@@ -221,7 +222,7 @@ public final class BotService extends Service {
     }
 
     private void unpackBot(File runtime) throws IOException {
-        File marker = new File(runtime, ".preparado-018");
+        File marker = new File(runtime, RUNTIME_MARKER);
         if (marker.isFile()) return;
         Files.createDirectories(runtime.toPath());
         var assets = Arrays.asList(getAssets().list(""));

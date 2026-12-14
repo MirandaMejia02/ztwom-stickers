@@ -14,6 +14,17 @@ La [alfa 0.1.18 en preparación](android/REVISION-0.1.18.md) agrega controles de
 
 **Cambio de firma en Android 0.1.16-alpha.** Si venís de una alfa con firma de depuración, primero detené ZtwoM y cerrá su sesión desde WhatsApp. Desinstalá la versión anterior, instalá la nueva y volvé a vincular y activar tus chats. La desinstalación borra los datos locales de ZtwoM.
 
+## Audio, GIF y paquetes para TikTok
+
+En un chat activo, usá `/estado` para ver el total de pedidos de ese chat y cuántos están en pausa. La consulta necesita que el bot tenga conexión.
+
+- Respondé a un video de WhatsApp, a un documento MP4 o a un enlace público con `/audio`. También podés poner el comando en el pie del video o junto al enlace. Sin rango se entrega la pista completa solo si dura hasta 45 segundos. Se necesita una fuente explícita para cada pedido.
+- `/audio 5-20` devuelve un fragmento en M4A. `/audio mp3 0:00.003-0:10` devuelve un documento MP3 desde el milisegundo 3 hasta el segundo 10. Se admiten hasta tres decimales. El códec puede añadir unos milisegundos de relleno.
+- Se aceptan TikTok, Instagram, X y Facebook, además de enlaces HTTPS de YouTube a videos individuales, Shorts y youtu.be. YouTube solo funciona con `/audio`. Se solicita una pista M4A sin video. No se exportan listas ni transmisiones en vivo. La fuente puede requerir descargar temporalmente la pista completa incluso para un recorte. El límite de entrada es de 25 MB. Usá material propio o autorizado.
+- Respondé a un sticker animado con `/gif` para recibir un GIF en bucle como documento, sin sonido.
+- Respondé a cada sticker con `/pack agregar`. Esperá la confirmación de cada uno. Usá `/pack exportar` para obtener un ZIP con PNG para los fijos y GIF para los animados. Para descartarlo usá `/pack cancelar`. La selección es individual por chat, admite 30 stickers o 20 MB y vence tras 15 minutos de inactividad. El límite global de paquetes es de 40 MB y 32 selecciones.
+- El ZIP se envía al mismo chat. Para usarlo en TikTok, extraé los archivos, guardalos en la galería y elegí cada imagen o GIF en la opción de crear sticker del chat. El bot no publica nada en TikTok ni lee tu colección de favoritos.
+
 ## Uso responsable
 
 ZtwoM es un proyecto independiente pensado para uso personal y recreativo. Usalo en chats y grupos donde tengas autorización y respetá la privacidad de quienes participan.

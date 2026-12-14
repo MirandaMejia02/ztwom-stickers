@@ -4,6 +4,8 @@ Esta versión alfa aloja el bot de WhatsApp en el teléfono que instala la app. 
 
 Antes de vincular tu cuenta, leé las [normas de uso responsable](../README.md#uso-responsable).
 
+La alfa local 0.1.19 incorpora [audio de hasta 45 segundos, GIF y paquetes](../README.md#audio-gif-y-paquetes-para-tiktok). El APK requiere pruebas en un teléfono, en particular la extracción de YouTube y la importación manual de GIF en TikTok.
+
 ## Verificar la descarga
 
 [Descargar la alfa 0.1.17 para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.17-alpha) · [Privacidad](../PRIVACY.md) · [Firma de publicación](FIRMA.md)
