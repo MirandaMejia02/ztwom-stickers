@@ -24,7 +24,7 @@ Instalá y usá ZtwoM bajo tu propia responsabilidad. Cada usuario responde por 
 
 ## Funciones
 
-- La extensión de Brave y Chrome permite seleccionar stickers del chat de TikTok y guardarlos en un solo ZIP.
+- La extensión 1.2.1 para Brave, Chrome y Edge permite seleccionar stickers de TikTok y descargar el ZIP o adjuntarlo en WhatsApp Web.
 - `/importarstickers` convierte ese ZIP en stickers de WhatsApp. Mantiene los fijos y las animaciones mudas y omite duplicados.
 - `/sticker` y `/stickersonido` convierten videos en stickers con o sin sonido. Admiten recortes y modos de calidad y bucle.
 - `/descargar` y `/descargar original` recuperan videos desde enlaces públicos compatibles de TikTok, X, Instagram o Facebook.
@@ -34,9 +34,13 @@ La conversión de video admite tramos de hasta 45 segundos. Los tramos cortos y 
 
 ## TikTok → WhatsApp
 
-1. En Brave o Chrome de escritorio, abrí la página de extensiones, activá **Modo de desarrollador** y elegí **Cargar extensión sin empaquetar**. Seleccioná la carpeta `extension`, que contiene el manifiesto.
-2. Abrí en TikTok Web la conversación con los stickers que querés usar. Pulsá **ZtwoM**, revisá la selección y elegí **Descargar selección**. Si el navegador pide acceso al servidor de imágenes de TikTok, autorizá el dominio de los archivos seleccionados y elegí dónde guardar el ZIP.
-3. Con el bot instalado y conectado, mandá ese ZIP como documento a un grupo activado y respondelo con `/importarstickers`. El bot manda cada sticker en el mismo chat. WhatsApp permite guardar los stickers recibidos en un paquete y compartirlo.
+1. En Brave, Chrome o Edge de escritorio, abrí la página de extensiones y activá **Modo de desarrollador**. Pulsá **Cargar extensión sin empaquetar** y elegí la carpeta `extension` con el archivo `manifest.json`. Si actualizaste la misma carpeta, pulsá **Recargar** en la tarjeta de ZtwoM y volvé a abrir el exportador.
+2. Abrí el chat en TikTok Web, pulsá **ZtwoM** y elegí los stickers. El navegador puede pedir acceso al servidor de imágenes de TikTok.
+3. Pulsá **Enviar a WhatsApp**. Revisá el número de stickers y el tamaño. El bot de Windows admite hasta 500 stickers y 100 MB por ZIP. Podés copiar `/importarstickers` desde el panel.
+4. Elegí **Abrir WhatsApp Web** y permití el acceso a `web.whatsapp.com`. En esa pestaña elegí un chat habilitado y pulsá **Adjuntar ZIP** en el panel de ZtwoM. Revisá el documento y el destinatario. Escribí `/importarstickers` en el pie y confirmá el envío. También podés responder al documento con el comando después de enviarlo.
+5. Para **WhatsApp de escritorio**, en lugar del paso 4 elegí **Guardar y mostrar en carpeta**. Se guarda una copia en la subcarpeta `ZtwoM-TikTok` de Descargas y se selecciona en el Explorador. Arrastrá el ZIP al chat y enviá el documento con `/importarstickers` en el pie. **Mostrar en carpeta** reutiliza la misma descarga. Si querés elegir otra ubicación, usá **Guardar ZIP como…** antes de descargar. Podés eliminar el archivo desde el Explorador cuando termines.
+
+La transferencia a WhatsApp Web espera hasta tres minutos. Mantené abierta la pestaña del exportador. Si cancelás antes de adjuntar, se descarta la copia del exportador al cerrar el panel. Si el documento ya llegó a la vista previa de WhatsApp, descartalo allí. La extensión nunca pulsa Enviar por vos.
 
 La extensión toma los stickers que ya están cargados en la conversación abierta. Para incluir mensajes anteriores, desplazate por el chat y pulsá **Buscar stickers** en la pestaña del exportador. Cada persona usa su cuenta de TikTok y su propia sesión del bot de WhatsApp.
 

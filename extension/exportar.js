@@ -1,3 +1,4 @@
+import { abrirWhatsApp, mostrarDescarga, validarLote } from './whatsapp.js';
 import { armarZip } from './zip.js';
 import { identificarSticker, leerChat } from './chat.js';
 
@@ -13,13 +14,28 @@ const entradas = new Map();
 let cuentaActual;
 let nombreChat;
 let ocupado = false;
+let lote;
+let enlace;
+const whatsapp = document.querySelector('#whatsapp');
+const panel = document.querySelector('#lote');
+const aviso = document.querySelector('#aviso');
+const abrir = document.querySelector('#abrir');
+const escritorio = document.querySelector('#escritorio');
+const guardar = document.querySelector('#guardar');
+const cancelar = document.querySelector('#cancelar');
 
 function actualizarBotones() {
   const elegibles = [...entradas.values()].filter(({ listo }) => !listo);
-  todos.disabled = ocupado || !elegibles.length;
+  const bloqueado = ocupado || !!lote;
+  todos.disabled = bloqueado || !elegibles.length;
   ninguno.disabled = todos.disabled;
-  buscar.disabled = ocupado;
-  exportar.disabled = ocupado || !elegibles.some(({ check }) => check.checked);
+  buscar.disabled = bloqueado;
+  exportar.disabled = bloqueado || !elegibles.some(({ check }) => check.checked);
+  whatsapp.disabled = exportar.disabled;
+  entradas.forEach(({ check, listo }) => { check.disabled = bloqueado || listo; });
+  abrir.disabled = escritorio.disabled = ocupado || !!enlace;
+  guardar.disabled = abrir.disabled || lote?.descarga != null;
+  cancelar.disabled = ocupado;
 }
 
 function agregarVista(datos) {
@@ -125,21 +141,24 @@ function esperarArchivo(id) {
   });
 }
 
-async function descargarLote() {
+async function prepararLote(compartir) {
   const seleccion = [...entradas.values()].filter(({ check, listo }) => check.checked && !listo);
-  if (!seleccion.length) return;
+  if (ocupado || lote || !seleccion.length) return;
+  if (compartir && seleccion.length > 500) {
+    estado.textContent = 'Para importar, seleccioná hasta 500 stickers por ZIP.';
+    return;
+  }
   ocupado = true;
   actualizarBotones();
-  entradas.forEach(({ check }) => { check.disabled = true; });
   destino.hidden = true;
 
-  let zipUrl;
+  let total = 0;
   const recuperados = [];
   try {
     const servidores = [...new Set(seleccion.map(sticker => new URL(sticker.url).origin + '/*'))];
     estado.textContent = 'Preparando el ZIP de ' + seleccion.length + ' stickers…';
     if (!await chrome.permissions.request({ origins: servidores })) {
-      throw new Error('Brave necesita permiso para leer los archivos del servidor de stickers de TikTok.');
+      throw new Error('El navegador necesita permiso para leer los archivos del servidor de stickers de TikTok.');
     }
 
     for (const [i, sticker] of seleccion.entries()) {
@@ -156,52 +175,150 @@ async function descargarLote() {
         const bytes = new Uint8Array(await respuesta.arrayBuffer());
         if (!bytes.length) throw new Error('Archivo vacío');
         const nombre = 'sticker-' + String(sticker.numero).padStart(3, '0') + '.' + sticker.extension;
+        total += bytes.length;
         recuperados.push({ sticker, nombre, bytes });
         sticker.info.textContent = 'En el ZIP';
       } catch {
         sticker.info.textContent = 'Archivo no disponible';
       }
+      if (compartir) validarLote({ size: total }, seleccion.length);
     }
     if (!recuperados.length) throw new Error('No se pudo recuperar ningún sticker. Volvé a buscar en el chat y reintentá.');
 
     const slug = nombreChat.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'chat';
     const marca = new Date().toISOString().replace(/[:.]/g, '-');
-    const nombreZip = slug + '-' + marca + '.zip';
-    zipUrl = URL.createObjectURL(armarZip(recuperados));
-    estado.textContent = 'Elegí dónde guardar el ZIP con ' + recuperados.length + ' stickers.';
+    const nombre = (compartir ? 'ZtwoM' : slug) + '-' + marca + '.zip';
+    const archivo = new File([armarZip(recuperados)], nombre, { type: 'application/zip' });
+    if (compartir) validarLote(archivo, recuperados.length);
+    lote = { archivo, stickers: recuperados.map(x => x.sticker), pedidos: seleccion.length };
+    if (compartir) {
+      document.querySelector('#resumen').textContent = nombre + ' · ' + (archivo.size / 1048576).toFixed(2) + ' MB';
+      estado.textContent = resumen('listos para compartir');
+      aviso.textContent = '';
+      escritorio.textContent = 'Guardar y mostrar en carpeta';
+      cancelar.textContent = 'Cancelar';
+      panel.hidden = false;
+    }
+  } catch (error) {
+    for (const { sticker } of recuperados) sticker.info.textContent = 'Pendiente';
+    estado.textContent = 'ZIP pendiente. ' + error.message;
+  } finally {
+    ocupado = false;
+    actualizarBotones();
+  }
+  if (!lote) return;
+  if (compartir) abrir.focus();
+  else await descargarLote();
+}
+
+function resumen(accion) {
+  return lote.stickers.length + ' de ' + lote.pedidos + ' ' + accion + '.' +
+    (lote.stickers.length < lote.pedidos ? ' Los que faltan siguen seleccionados para reintentar.' : '');
+}
+
+function descartar(motivo) {
+  enlace?.cerrar();
+  enlace = null;
+  for (const sticker of lote.stickers) {
+    if (!sticker.listo) sticker.info.textContent = 'Sticker ' + sticker.numero;
+  }
+  lote = null;
+  panel.hidden = true;
+  estado.textContent = motivo;
+  actualizarBotones();
+}
+
+async function verEnCarpeta() {
+  try {
+    if (await mostrarDescarga(chrome.downloads, lote.descarga)) {
+      aviso.textContent = 'Arrastrá el ZIP seleccionado al chat de WhatsApp. El archivo queda guardado en tu equipo.';
+    } else {
+      lote.descarga = null;
+      escritorio.textContent = 'Guardar y mostrar en carpeta';
+      aviso.textContent = 'Ya no se encuentra la descarga. Podés volver a guardar el ZIP.';
+    }
+  } catch {
+    aviso.textContent = 'El ZIP se descargó. Abrí las descargas con Ctrl + J y elegí Mostrar en carpeta.';
+  }
+}
+
+async function descargarLote(mostrar = false) {
+  if (!lote || ocupado || enlace) return;
+  ocupado = true;
+  actualizarBotones();
+  const nombreZip = lote.archivo.name;
+  let zipUrl;
+  try {
+    if (mostrar && lote.descarga != null) return await verEnCarpeta();
+    zipUrl = URL.createObjectURL(lote.archivo);
+    estado.textContent = mostrar ? 'Guardando el ZIP para WhatsApp de escritorio…' : 'Elegí dónde guardar el ZIP.';
     const id = await chrome.downloads.download({
       url: zipUrl,
       filename: 'ZtwoM-TikTok/' + nombreZip,
       conflictAction: 'uniquify',
-      saveAs: true
+      saveAs: !mostrar
     });
     await esperarArchivo(id);
 
-    for (const { sticker } of recuperados) {
+    for (const sticker of lote.stickers) {
       sticker.listo = true;
       sticker.check.checked = false;
       sticker.info.textContent = 'Guardado';
     }
     destino.textContent = nombreZip;
     destino.hidden = false;
-    const fallidos = seleccion.length - recuperados.length;
-    estado.textContent = recuperados.length + ' de ' + seleccion.length + ' guardados en el ZIP.' +
-      (fallidos ? ' Los que faltan siguen seleccionados para reintentar.' : '');
+    estado.textContent = resumen('guardados en el ZIP');
+    if (mostrar) {
+      lote.descarga = id;
+      escritorio.textContent = 'Mostrar en carpeta';
+      cancelar.textContent = 'Cerrar';
+      await verEnCarpeta();
+    } else {
+      panel.hidden = true;
+      lote = null;
+    }
   } catch (error) {
-    for (const { sticker } of recuperados) sticker.info.textContent = 'Pendiente de guardar';
-    estado.textContent = 'ZIP pendiente. ' + error.message;
+    if (panel.hidden) descartar('ZIP pendiente. ' + error.message);
+    else {
+      estado.textContent = resumen('listos para compartir');
+      aviso.textContent = 'No se completó la descarga. El ZIP sigue listo para reintentar.';
+    }
   } finally {
     if (zipUrl) URL.revokeObjectURL(zipUrl);
-    entradas.forEach(({ check, listo }) => { check.disabled = listo; });
     ocupado = false;
     actualizarBotones();
   }
 }
 
-
+abrir.addEventListener('click', () => {
+  if (!lote || ocupado || enlace) return;
+  aviso.textContent = 'Abriendo WhatsApp Web…';
+  cancelar.textContent = 'Cancelar';
+  enlace = abrirWhatsApp(lote.archivo, lote.stickers.length, mensaje => {
+    aviso.textContent = mensaje;
+    cancelar.textContent = 'Cerrar';
+    enlace = null;
+    actualizarBotones();
+  });
+  actualizarBotones();
+});
+escritorio.addEventListener('click', () => descargarLote(true));
+document.querySelector('#copiar').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText('/importarstickers');
+    aviso.textContent = 'Comando copiado.';
+  } catch {
+    aviso.textContent = 'Copiá este comando manualmente → /importarstickers';
+  }
+});
+cancelar.addEventListener('click', () => descartar(lote.stickers[0].listo
+  ? 'Se cerró el panel. La descarga queda en tu equipo.'
+  : 'Se descartó la copia del exportador. Tu selección sigue disponible.'));
+guardar.addEventListener('click', () => descargarLote());
+whatsapp.addEventListener('click', () => prepararLote(true));
 buscar.addEventListener('click', escanear);
-exportar.addEventListener('click', descargarLote);
+exportar.addEventListener('click', () => prepararLote(false));
 for (const [boton, marcar] of [[todos, true], [ninguno, false]]) {
   boton.addEventListener('click', () => {
     entradas.forEach(({ check, listo }) => { if (!listo) check.checked = marcar; });

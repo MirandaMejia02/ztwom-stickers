@@ -18,10 +18,25 @@
       <button id="buscar" type="button">Buscar stickers</button>
       <button id="todos" type="button" disabled>Seleccionar todos</button>
       <button id="ninguno" type="button" disabled>Quitar selección</button>
-      <button id="exportar" type="button" class="principal" disabled>Descargar selección</button>
+      <button id="exportar" type="button" disabled>Descargar selección</button>
+      <button id="whatsapp" type="button" class="principal" disabled>Enviar a WhatsApp</button>
     </section>
     <p id="estado" role="status" aria-live="polite">Buscando stickers en el chat abierto…</p>
     <p id="destino" hidden></p>
+    <aside id="lote" aria-label="ZIP preparado" hidden>
+      <strong id="resumen"></strong>
+      <p><b>WhatsApp de escritorio</b> · Guardá el ZIP y arrastrá el archivo seleccionado desde el Explorador hasta tu chat.<br>
+        <b>WhatsApp Web</b> · Abrí la pestaña, elegí el chat y pulsá <b>Adjuntar ZIP</b>.</p>
+      <p>Revisá el destinatario. Escribí <code>/importarstickers</code> en el pie del documento o respondé al ZIP con ese comando.</p>
+      <div class="acciones">
+        <button type="button" id="abrir" class="principal">Abrir WhatsApp Web</button>
+        <button type="button" id="escritorio">Guardar y mostrar en carpeta</button>
+        <button type="button" id="copiar">Copiar /importarstickers</button>
+        <button type="button" id="guardar">Guardar ZIP como…</button>
+        <button type="button" id="cancelar">Cancelar</button>
+      </div>
+      <p id="aviso" role="status"></p>
+    </aside>
     <div id="stickers" aria-label="Stickers encontrados"></div>
   </main>
 </body>
