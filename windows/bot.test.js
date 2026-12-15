@@ -926,6 +926,7 @@ test('une la foto de Instagram con el fragmento de audio citado para enviar MP4 
     });
     const entregas = [];
     const opcionesDescarga = [];
+    let mp4;
     const procesar = crearProcesador({
         user: { id: cuentaBot }, logger,
         async waUploadToServer(_ruta, { mediaType }) {
@@ -937,9 +938,7 @@ test('une la foto de Instagram con el fragmento de audio citado para enviar MP4 
             const { stdout } = await ejecutar(ffprobe, [
                 '-v', 'error', '-show_entries', 'stream=codec_name:format=duration', '-of', 'json', contenido.video.url,
             ], { windowsHide: true });
-            const { streams, format } = JSON.parse(stdout);
-            assert.deepEqual(streams.map(({ codec_name }) => codec_name), ['h264', 'aac']);
-            assert.ok(Math.abs(Number(format.duration) - 2) < 0.15);
+            mp4 = JSON.parse(stdout);
             entregas.push('MP4');
         },
         async relayMessage(_jid, contenido) {
@@ -965,7 +964,10 @@ test('une la foto de Instagram con el fragmento de audio citado para enviar MP4 
         });
     }
     assert.deepEqual(opcionesDescarga.map(opciones => [opciones.paraEnviar, opciones.permitirFoto]), [[true, true], [false, true]]);
+    // Verificá fuera de sendMessage para que el bot no capture los errores de la prueba.
     assert.deepEqual(entregas, ['MP4', 2]);
+    assert.deepEqual(mp4.streams.map(({ codec_name }) => codec_name), ['h264', 'aac']);
+    assert.ok(Math.abs(Number(mp4.format.duration) - 2) < 0.15, 'Duración del MP4 en segundos: ' + mp4.format.duration);
     assert.equal(red.mock.callCount(), 2);
 });
 
