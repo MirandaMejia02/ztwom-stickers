@@ -38,7 +38,7 @@ def inspect(apk, fingerprint):
     code = re.search(r"versionCode (\d+)", build)[1]
     require(f"name='io.github.mirandamejia02.ztwom' versionCode='{code}' versionName='{version}'" in badging, "Versión incorrecta")
     permissions = set(re.findall(r"uses-permission[^:]*: name='([^']+)'", badging))
-    allowed = {"android.permission." + name for name in ("INTERNET", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE")}
+    allowed = {"android.permission." + name for name in ("INTERNET", "REQUEST_INSTALL_PACKAGES", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE")}
     require(permissions == allowed, "Cambió la lista de permisos")
     with ZipFile(apk) as package:
         require("lib/arm64-v8a/libztwom_node.so" in package.namelist(), "Falta el motor ARM64")

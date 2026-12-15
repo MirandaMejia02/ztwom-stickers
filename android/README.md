@@ -6,6 +6,20 @@ Antes de vincular tu cuenta, leé las [normas de uso responsable](../README.md#u
 
 La [alfa 0.1.20](REVISION-0.1.20.md) incorpora fotos con sonido y [audio de hasta 45 segundos, GIF y paquetes](../README.md#audio-gif-y-paquetes-para-tiktok). El APK requiere pruebas en un teléfono, en particular la extracción de YouTube y la importación manual de GIF en TikTok.
 
+## Vista previa local 0.1.21
+
+La pantalla de inicio indica si el bot está detenido, conectando, esperando la vinculación o conectado. Cuando está activo, muestra el progreso de los pedidos y permite detener el servicio conservando la sesión. La **Guía de comandos** incluye ejemplos de audio, stickers y control de la cola.
+
+### Actualizar desde la app
+
+1. Abrí **Actualizaciones → Buscar en GitHub**. Si activás **Búsqueda automática**, ZtwoM consulta al abrir el inicio como máximo una vez cada 24 horas. La opción viene apagada.
+2. Si hay una versión ARM64 más reciente, revisá su número y tamaño. **Ver publicaciones en GitHub** permite leer las notas antes de decidir. Se incluyen las alfas.
+3. Tocá **Descargar actualización**. Podés cancelar mientras se descarga o descartar el archivo al terminar. La app verifica tamaño, SHA-256, nombre del paquete, versión, código de versión y firmante. Si hay diferencias, descarta el archivo.
+4. Esperá a que terminen los pedidos y detené el bot. Tocá **Instalar**. Si Android pide permiso para instalar desde ZtwoM, concedelo solo si confiás en esta versión, volvé y tocá **Instalar** otra vez. Confirmá en el instalador del sistema. Podés revocar ese permiso después.
+5. Abrí de nuevo ZtwoM y comprobá la versión. Si preferís actualizar manualmente, descargá el APK desde la página de publicaciones.
+
+La 0.1.20 y las anteriores requieren instalar la primera actualización manualmente. La 0.1.21 solo ofrecerá instalar versiones posteriores. No requiere vincular WhatsApp para buscar versiones.
+
 ## Verificar la descarga
 
 [Descargar la alfa 0.1.20 para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.20-alpha) · [Privacidad](../PRIVACY.md) · [Firma de publicación](FIRMA.md)
@@ -69,6 +83,19 @@ Desde ZtwoM 0.1.12, usá el userscript de Android 1.1.4 para preparar el ZIP en 
 En ZtwoM, revisá cuántos stickers están seleccionados y desmarcá los que querás excluir. **Enviar** abre WhatsApp o WhatsApp Business con el ZIP de esa selección para que elijás el chat. **Cancelar** descarta el archivo temporal. Para empezar de nuevo, prepará otro ZIP desde el exportador.
 
 **Descargar ZIP** sigue disponible en Firefox para guardarlo y mandarlo manualmente. Si querés convertir en stickers un ZIP que ya mandaste al chat, respondé al documento con `/importarstickers`.
+
+## Pruebas del actualizador
+
+Con el motor preparado para ARM64 y un emulador de prueba compatible, ejecutá desde la raíz del proyecto:
+
+```sh
+./android/gradlew -p android -PztwomAbi=arm64-v8a assembleDebug assembleDebugAndroidTest
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r io.github.mirandamejia02.ztwom.test/io.github.mirandamejia02.ztwom.UpdateTests
+```
+
+El resultado esperado es `INSTRUMENTATION_CODE: -1` y un mensaje de éxito. Las pruebas usan datos simulados para comparar versiones y revisar descargas. También consultan el paquete instalado en el emulador. Para validar una instalación completa se necesitan dos versiones consecutivas firmadas con la misma clave y una publicación que ofrezca la más nueva.
 
 ## Compilar el APK de prueba
 

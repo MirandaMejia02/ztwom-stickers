@@ -28,8 +28,8 @@ public final class BotService extends Service {
     private static final String CHANNEL = "ztwom-bot";
     private static final String RUNTIME_MARKER = ".preparado-020";
     private static final int NOTIFICATION_ID = 1;
-    record State(String message, String code, boolean running) {}
-    static volatile State state = new State("Detenido", "", false);
+    record State(String message, String code, boolean running, boolean connected) {}
+    static volatile State state = new State("Detenido", "", false, false);
 
     private final Object processLock = new Object();
     private Process process;
@@ -37,7 +37,7 @@ public final class BotService extends Service {
     private Thread worker;
     private String connectionFailure;
     private String pairingFailure;
-    private boolean connected;
+    private volatile boolean connected;
     private long startedAt;
 
     @Override public void onCreate() {
@@ -56,11 +56,11 @@ public final class BotService extends Service {
         startForeground(NOTIFICATION_ID, notification("Iniciando…"));
         String number = intent.getStringExtra("phone");
         if (number == null || !number.matches("[1-9]\\d{6,14}")) {
-            state = new State("Revisá tu número", "", false);
+            state = new State("Revisá tu número", "", false, false);
             stopSelf(startId);
             return START_NOT_STICKY;
         }
-        state = new State("Iniciando…", "", true);
+        state = new State("Iniciando…", "", true, false);
         startedAt = SystemClock.elapsedRealtime();
         worker = new Thread(() -> runBot(number), "ztwom-bot");
         worker.start();
@@ -142,7 +142,7 @@ public final class BotService extends Service {
             }
             String result = outcome;
             new Handler(Looper.getMainLooper()).post(() -> {
-                state = new State(stopRequested ? "Detenido" : result, "", false);
+                state = new State(stopRequested ? "Detenido" : result, "", false, false);
                 stopSelf();
             });
         }
@@ -263,7 +263,7 @@ public final class BotService extends Service {
     }
 
     private void update(String message, String code) {
-        state = new State(message, code, true);
+        state = new State(message, code, true, connected);
         getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(message));
     }
 

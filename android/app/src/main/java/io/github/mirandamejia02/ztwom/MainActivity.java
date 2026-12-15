@@ -1,140 +1,226 @@
 package io.github.mirandamejia02.ztwom;
 
 import android.Manifest;
-import android.app.Activity;
 import android.app.AlertDialog;
-import android.view.WindowManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.Button;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
-public final class MainActivity extends Activity {
-    private static final int BG = Color.rgb(17, 24, 22);
-    private static final int CARD = Color.rgb(28, 39, 35);
-    private static final int LIGHT = Color.rgb(236, 245, 240);
-    private static final int MUTED = Color.rgb(179, 199, 188);
-    private static final int MINT = Color.rgb(165, 240, 193);
+public final class MainActivity extends Screen {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private EditText phone;
-    private TextView state;
-    private TextView pairing;
-    private TextView hint;
-    private Button start;
-    private Button stop;
+    private LinearLayout account, link, action;
+    private TextView title, detail, pairing, actionLabel, updateInfo;
+    private View dot;
     private BotService.State rendered;
+    private Updates.State lastUpdate;
+
+    @Override public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        var page = page();
+        var header = row();
+        header.addView(icon(R.drawable.brand, 38));
+        var name = label("ZtwoM", 26, LIGHT, true);
+        name.setLetterSpacing(-.04f);
+        expand(header, name, 10);
+        var version = label(Updates.version(this).replace("-alpha", "  ALFA"), 12, MINT, true);
+        version.setBackground(rounded(0xFF183630, 20));
+        version.setPadding(dp(12), dp(7), dp(12), dp(7));
+        header.addView(version);
+        add(page, header, 0);
+
+        var panel = card(page);
+        var hero = row();
+        var status = column();
+        var line = row();
+        dot = new View(this);
+        line.addView(dot, dp(9), dp(9));
+        expand(line, section("ESTADO DEL BOT"), 8);
+        add(status, line, 0);
+        title = label("", 27, LIGHT, true);
+        title.setLetterSpacing(-.035f);
+        add(status, title, 9);
+        expand(hero, status, 0);
+        int artSize = getResources().getConfiguration().screenWidthDp < 380
+            || getResources().getConfiguration().fontScale > 1.15f ? 76 : 106;
+        hero.addView(icon(R.drawable.sticker, artSize));
+        add(panel, hero, 0);
+        detail = label("", 15, MUTED, false);
+        detail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(panel, detail, 6);
+
+        account = column();
+        var numberLabel = label("Número de WhatsApp", 14, LIGHT, true);
+        add(account, numberLabel, 0);
+        phone = new EditText(this);
+        phone.setId(R.id.number);
+        numberLabel.setLabelFor(phone.getId());
+        phone.setSingleLine();
+        phone.setInputType(InputType.TYPE_CLASS_PHONE);
+        phone.setTextSize(17);
+        phone.setTextColor(LIGHT);
+        phone.setHintTextColor(MUTED);
+        var field = rounded(0xFF101C1D, 14);
+        field.setStroke(dp(1), 0xFF38504C);
+        phone.setBackground(field);
+        phone.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_phone, 0, 0, 0);
+        phone.setCompoundDrawablePadding(dp(10));
+        phone.setPadding(dp(14), dp(14), dp(14), dp(14));
+        phone.setHint("+503 7000 0000");
+        phone.setText(getPreferences(MODE_PRIVATE).getString("phone", ""));
+        add(account, phone, 9);
+        add(panel, account, 21);
+
+        link = column();
+        pairing = label("", 26, MINT, true);
+        pairing.setLetterSpacing(.09f);
+        pairing.setGravity(Gravity.CENTER);
+        pairing.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        pairing.setSaveEnabled(false);
+        pairing.setBackground(rounded(BG, 14));
+        pairing.setPadding(dp(6), dp(14), dp(6), dp(14));
+        add(link, pairing, 0);
+        add(link, label("En WhatsApp, abrí Dispositivos vinculados → Vincular con el número de teléfono. Mantené el código en privado.", 14, MUTED, false), 10);
+        add(panel, link, 14);
+        action = row();
+        action.setGravity(Gravity.CENTER);
+        action.setMinimumHeight(dp(54));
+        action.setPadding(dp(12), dp(10), dp(12), dp(10));
+        action.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        action.setFocusable(true);
+        action.addView(icon(R.drawable.ic_play, 21));
+        actionLabel = label("", 17, BG, true);
+        actionLabel.setPadding(dp(8), 0, 0, 0);
+        action.addView(actionLabel);
+        action.setOnClickListener(v -> {
+            if (BotService.state.running()) startService(new Intent(this, BotService.class).setAction(BotService.STOP));
+            else startBot();
+        });
+        add(panel, action, 17);
+        add(page, section("HERRAMIENTAS"), 28);
+        var menu = column();
+        menu.setBackground(rounded(CARD, 22));
+        add(page, menu, 12);
+        menuItem(menu, R.drawable.ic_book, "Guía de comandos", "Audio, stickers y cola", v -> guide());
+        updateInfo = menuItem(menu, R.drawable.ic_download, "Actualizaciones", "Buscar en GitHub",
+            v -> startActivity(new Intent(this, UpdateActivity.class)));
+        menuItem(menu, R.drawable.ic_shield, "Privacidad y datos", "Sesión y permisos", v -> privacy());
+        var footer = row();
+        footer.setGravity(Gravity.CENTER);
+        var lock = icon(R.drawable.ic_lock, 15);
+        lock.setColorFilter(MUTED);
+        footer.addView(lock);
+        var note = label("Sesión guardada en este teléfono", 13, MUTED, false);
+        note.setPadding(dp(7), 0, 0, 0);
+        footer.addView(note);
+        add(page, footer, 23);
+        render(BotService.state);
+    }
+
+    private TextView menuItem(LinearLayout menu, int res, String text, String subtitle, View.OnClickListener action) {
+        if (menu.getChildCount() != 0) {
+            var divider = new View(this);
+            divider.setBackgroundColor(LINE);
+            var params = new LinearLayout.LayoutParams(-1, dp(1));
+            params.setMarginStart(dp(66));
+            params.setMarginEnd(dp(18));
+            menu.addView(divider, params);
+        }
+        var item = row();
+        item.setBackground(touch(0, 20));
+        item.setPadding(dp(15), dp(16), dp(15), dp(16));
+        var glyph = icon(res, 39);
+        glyph.setBackground(rounded(0xFF213A36, 13));
+        glyph.setPadding(dp(9), dp(9), dp(9), dp(9));
+        item.addView(glyph);
+        var labels = column();
+        add(labels, label(text, 16, LIGHT, true), 0);
+        var info = label(subtitle, 13, MUTED, false);
+        add(labels, info, 4);
+        expand(item, labels, 13);
+        var next = icon(R.drawable.ic_right, 20);
+        next.setColorFilter(MUTED);
+        item.addView(next);
+        item.setFocusable(true);
+        item.setOnClickListener(action);
+        add(menu, item, 0);
+        return info;
+    }
+
+    private void render(BotService.State s) {
+        rendered = s;
+        boolean code = !s.code().isEmpty();
+        boolean stopping = s.message().equals("Deteniendo…");
+        boolean ready = s.connected() && !stopping;
+        title.setText(!s.running() ? "Detenido" : stopping ? "Deteniendo" : code ? "Vincular" : ready ? "Conectado" : "Conectando");
+        dot.setBackground(rounded(ready ? MINT : s.running() ? 0xFFFFD478 : MUTED, 8));
+        detail.setText(s.message().equals("Detenido") ? "Ingresá tu número con el código de país para iniciar el bot."
+            : s.message().equals("Conectado") ? "Listo para recibir comandos en tus chats activos."
+            : code ? "Usá este código para vincular WhatsApp." : s.message());
+        account.setVisibility(s.running() ? View.GONE : View.VISIBLE);
+        if (code) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        pairing.setText(s.code());
+        link.setVisibility(code ? View.VISIBLE : View.GONE);
+        if (!code) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        action.setBackground(touch(s.running() ? PEACH : MINT, 15));
+        ((android.widget.ImageView) action.getChildAt(0)).setImageResource(s.running() ? R.drawable.ic_stop : R.drawable.ic_play);
+        actionLabel.setText(s.running() ? "Detener bot" : "Iniciar bot");
+        action.setEnabled(!stopping);
+        action.setAlpha(stopping ? .55f : 1f);
+    }
 
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
-            BotService.State snapshot = BotService.state;
-            if (snapshot != rendered) {
-                rendered = snapshot;
-                state.setText(snapshot.message());
-                // Protege el código también en la vista de aplicaciones recientes.
-                if (!snapshot.code().isEmpty()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-                pairing.setText(snapshot.code());
-                if (snapshot.code().isEmpty()) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-                pairing.setVisibility(snapshot.code().isEmpty() ? View.GONE : View.VISIBLE);
-                hint.setVisibility(pairing.getVisibility());
-                start.setEnabled(!snapshot.running());
-                stop.setEnabled(snapshot.running());
-                phone.setEnabled(!snapshot.running());
+            var bot = BotService.state;
+            if (bot != rendered) render(bot);
+            var u = Updates.state;
+            if (u != lastUpdate) {
+                lastUpdate = u;
+                updateInfo.setText(switch (u.phase()) {
+                    case AVAILABLE -> "Disponible " + u.release().version();
+                    case READY -> "Lista para instalar";
+                    case DOWNLOADING -> "Descargando · " + u.progress() + " %";
+                    case CURRENT -> "Estás al día";
+                    case CHECKING -> "Buscando en GitHub…";
+                    case ERROR -> "Volver a buscar en GitHub";
+                    default -> "Buscar en GitHub";
+                });
+                updateInfo.setTextColor(u.release() == null ? MUTED : MINT);
             }
             handler.postDelayed(this, 300);
         }
     };
 
-    @Override public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(BG);
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(24), dp(28), dp(24), dp(24));
-        page.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                var bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                view.setPadding(dp(24) + bars.left, dp(28) + bars.top,
-                    dp(24) + bars.right, dp(24) + bars.bottom);
-            }
-            return insets;
-        });
-        scroll.addView(page);
-        setContentView(scroll);
+    private void guide() {
+        new AlertDialog.Builder(this).setTitle("Guía de comandos")
+            .setMessage("Escribí /activar desde la cuenta vinculada en el chat que querés usar.\n\n"
+                + "Audio · hasta 45 segundos\nRespondé a un video o enlace con /audio para obtener M4A. Usá /audio mp3 04-20 para recibir 16 segundos en MP3.\n\n"
+                + "Foto con sonido\nEscribí /stickersonido 04-20 y el enlace de YouTube en el pie de la foto. También podés responder al audio con una foto y /stickersonido.\n\n"
+                + "Stickers\nRespondé a una foto o video con /sticker. Para convertir un sticker animado en GIF, respondé con /gif.\n\n"
+                + "Cola\n/estado muestra los pedidos. /pausar, /seguir y /detener controlan la cola. Detener el bot desde la app conserva la sesión.")
+            .setPositiveButton("Entendido", null).show();
+    }
 
-        add(page, text("ZtwoM", 40, LIGHT, true), 0);
-        add(page, text("Alojá el bot de stickers en este teléfono.", 16, MUTED, false), 6);
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(20), dp(20), dp(20), dp(20));
-        card.setBackground(background(CARD, 20));
-        add(page, card, 27);
-        add(card, text("Estado del bot", 14, MUTED, false), 0);
-        state = text("", 23, LIGHT, true);
-        state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(card, state, 4);
-        pairing = text("", 29, MINT, true);
-        pairing.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        add(card, pairing, 19);
-        hint = text("En WhatsApp, abrí Dispositivos vinculados → Vincular con el número de teléfono.", 14, MUTED, false);
-        add(card, hint, 8);
-
-        add(page, text("Tu número de WhatsApp", 16, LIGHT, true), 26);
-        phone = new EditText(this);
-        phone.setSingleLine();
-        phone.setInputType(InputType.TYPE_CLASS_PHONE);
-        phone.setTextColor(LIGHT);
-        phone.setHintTextColor(MUTED);
-        phone.setBackgroundTintList(ColorStateList.valueOf(MUTED));
-        phone.setHint("+503 7000 0000");
-        phone.setText(getPreferences(MODE_PRIVATE).getString("phone", ""));
-        add(page, phone, 4);
-
-        start = new Button(this);
-        start.setText("Iniciar bot");
-        start.setBackgroundTintList(ColorStateList.valueOf(MINT));
-        start.setTextColor(BG);
-        start.setOnClickListener(view -> startBot());
-        add(page, start, 15);
-        stop = new Button(this);
-        stop.setText("Detener bot");
-        stop.setBackgroundTintList(ColorStateList.valueOf(CARD));
-        stop.setTextColor(LIGHT);
-        stop.setOnClickListener(view -> startService(new Intent(this, BotService.class).setAction(BotService.STOP)));
-        add(page, stop, 5);
-        add(page, text("Detener el bot conserva la sesión en este teléfono. Para cerrarla, usá Dispositivos vinculados en WhatsApp.", 14, MUTED, false), 18);
-        Button privacy = new Button(this);
-        privacy.setText("Privacidad y datos");
-        privacy.setAllCaps(false);
-        privacy.setBackgroundTintList(ColorStateList.valueOf(CARD));
-        privacy.setTextColor(MINT);
-        privacy.setOnClickListener(view -> new AlertDialog.Builder(this)
+    private void privacy() {
+        new AlertDialog.Builder(this)
             .setTitle("Qué pasa con tus datos")
             .setMessage("ZtwoM usa Baileys, una conexión no oficial. La sesión vinculada puede recibir mensajes antes de que el bot filtre los chats activados.\n\n"
                 + "El número, las claves de sesión y los chats activados se guardan en este teléfono. Las conversiones usan archivos temporales. Los enlaces recientes se recuerdan hasta 15 minutos.\n\n"
                 + "Los mensajes se envían por WhatsApp. Al descargar enlaces, tu teléfono contacta a las plataformas y sus servidores de contenido. Los demás participantes del chat ven el resultado.\n\n"
+                + "Si buscás actualizaciones, se consulta GitHub sin enviar tu número ni los chats. Podés desactivar la búsqueda automática en Actualizaciones.\n\n"
                 + "Para quitar el acceso, cerrá la sesión desde WhatsApp → Dispositivos vinculados. Después, para quitar los datos locales de todas las cuentas, borrá el almacenamiento de ZtwoM en Ajustes. Eso requiere volver a vincular.")
             .setPositiveButton("Entendido", null)
-            .show());
-        add(page, privacy, 10);
+            .show();
     }
 
     private void startBot() {
@@ -154,37 +240,12 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
+        Updates.onOpen(this);
         handler.post(refresh);
     }
 
     @Override protected void onStop() {
         handler.removeCallbacks(refresh);
         super.onStop();
-    }
-
-    private TextView text(String content, int size, int color, boolean bold) {
-        TextView label = new TextView(this);
-        label.setText(content);
-        label.setTextSize(size);
-        label.setTextColor(color);
-        if (bold) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return label;
-    }
-
-    private GradientDrawable background(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radius));
-        return drawable;
-    }
-
-    private void add(LinearLayout parent, View view, int top) {
-        var params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(top);
-        parent.addView(view, params);
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }

@@ -18,11 +18,14 @@ ZtwoM desactiva la sincronización completa y descarta las solicitudes de sincro
 | Pedidos y enlaces | La cola queda en memoria. Se recuerdan hasta 200 enlaces por conexión para comandos compatibles, con vencimiento a los 15 minutos. Se quitan al desactivar el chat o cerrar la conexión. La suspensión del proceso puede retrasar la limpieza. Una tarea en curso puede conservar su entrada hasta terminar. |
 | Selecciones de `/pack` | Los PNG y GIF solicitados se agrupan en memoria por cuenta y chat. La selección se descarta al exportarla correctamente, cancelarla, desactivar el chat, cerrar la conexión o tras 15 minutos de inactividad. El ZIP enviado queda en el chat. |
 | Fotos, audio, video y ZIP | Se procesan en carpetas temporales. El bot intenta borrarlas al finalizar o fallar. Una pausa puede conservarlas y un cierre abrupto puede dejar restos. En Android se usa la caché privada. |
+| Actualizaciones en Android desde 0.1.21 | Se guardan la preferencia de búsqueda y la hora de la última consulta. El APK se descarga a la caché privada. Una descarga cancelada o inválida se elimina. Si descartás un APK verificado o abrís el inicio en un proceso nuevo, se limpia esa copia. Un cierre abrupto puede dejar un archivo hasta el siguiente inicio. |
 | ZIP para WhatsApp en Android | La app prepara la selección en su caché. Cancelar descarta la copia en trámite. Se programa eliminar la copia compartida tras 30 minutos y se revisan archivos vencidos al volver a compartir o iniciar el motor. |
 
 En la computadora, el directorio de datos es por defecto la carpeta del bot o el indicado mediante `ZTWOM_DATA_DIR`. Android usa el espacio privado de la app sin respaldo automático. En la PC, la protección de la sesión depende de los permisos del sistema y de tus copias de seguridad. Evitá sincronizar la carpeta con servicios de nube.
 
 ## Quién recibe información
+
+- Desde la 0.1.21, al buscar actualizaciones manualmente o activar la consulta diaria al abrir la app, ZtwoM solicita a GitHub las publicaciones públicas del repositorio. Al confirmar la descarga contacta también a sus servidores de archivos. GitHub puede recibir tu IP, la identificación del cliente ZtwoM y la URL solicitada. Esta consulta no envía tu número, credenciales ni mensajes. El permiso de instalación se utiliza para pedir al instalador de Android que abra el APK verificado. El bot y la búsqueda funcionan sin concederlo.
 
 - WhatsApp recibe la conexión y los mensajes. Los participantes del chat ven la respuesta y los archivos enviados. WhatsApp y sus clientes administran sus propias copias, cachés y respaldos.
 - Al procesar enlaces, incluidos los de YouTube con `/audio` o `/stickersonido` junto a una foto, el dispositivo consulta las plataformas de origen y sus redes de distribución. Pueden recibir la dirección IP, el enlace solicitado y datos técnicos de la solicitud. Los instaladores consultan servidores de software y dependencias.
