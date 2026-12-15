@@ -6,6 +6,7 @@ import { access, copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/prom
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
+import { readWebpChunks } from 'wa-sound-sticker/webp';
 import { ffmpeg, ffprobe } from './media.js';
 import { extraerClip, opcionesAudio, youtube } from './clips.js';
 import { crearProcesador as windows } from './windows/bot.js';
@@ -125,5 +126,62 @@ for (const [nombre, crear] of [['Windows',windows],['Android',android]]) {
         assert.match((await enviar('/pack cancelar')).text,/Eliminé/);
         assert.match((await enviar('/pack exportar')).text,/No hay/);
         procesar.cancelarTodo();
+    });
+}
+
+for (const [nombre, crear] of [['Windows',windows],['Android',android]]) {
+    test(nombre + ' foto con sonido conserva el tramo elegido y exige una fuente explícita', async t => {
+        const { archivo, dir } = await crearVideo(t, 50);
+        const foto = await sharp({ create: { width: 360, height: 180, channels: 3, background: 'red' } }).png().toBuffer();
+        const recibidos = [];
+        const descargas = [];
+        const { enviar } = preparar(crear, {
+            async obtenerYoutube(enlace, ruta, opciones) {
+                descargas.push({ enlace, ruta, opciones });
+                await copyFile(archivo, ruta);
+            },
+            async bajarAdjunto(msg, ruta) {
+                if (msg.message.imageMessage) await writeFile(ruta, foto);
+                else await copyFile(archivo, ruta);
+            },
+            async enviarConSonido(sock, jid, medios) { recibidos.push({ jid, ...medios }); },
+        });
+        const imagen = { imageMessage: { mimetype: 'image/png' } };
+        const orden = '/stickersonido 04-20 ' + url;
+        assert.match((await enviar(citar('/stickersonido 4-49.001 ' + url, imagen))).text, /45 segundos/);
+        assert.match((await enviar(citar(orden + ' ' + url, imagen))).text, /una sola/);
+        await enviar(citar(orden, { imageMessage: { viewOnce: true } }));
+        assert.equal(descargas.length, 0);
+        await enviar(citar(orden, imagen));
+        assert.equal(recibidos.length, 1);
+        const resultado = recibidos[0];
+        assert.equal(resultado.jid, chat);
+        assert.equal(resultado.audioSeconds, 16);
+        assert.equal(resultado.duracion, 16000);
+        assert.equal(resultado.audioMimetype, 'audio/ogg; codecs=opus');
+        assert.deepEqual(descargas[0].opciones, { inicio: 4000, fin: 20000, mp3: false });
+        await assert.rejects(access(descargas[0].ruta), { code: 'ENOENT' });
+        const webp = await sharp(resultado.webpBuffer).metadata();
+        const cuadros = readWebpChunks(resultado.webpBuffer).filter(c => c.fourcc === 'ANMF');
+        assert.equal(cuadros.length, 1);
+        assert.equal(cuadros[0].data.readUIntLE(12, 3), 16000);
+        assert.equal(webp.width, 512);
+        assert.equal(webp.height, 512);
+        const ruta = join(dir, 'resultado.ogg');
+        await writeFile(ruta, resultado.audioBuffer);
+        const { stdout } = await ejecutar(ffprobe, ['-v','error','-show_entries','stream=codec_name,duration','-of','json',ruta]);
+        const [pista] = JSON.parse(stdout).streams;
+        assert.equal(pista.codec_name, 'opus');
+        assert.ok(Math.abs(Number(pista.duration) - 16) < 0.01);
+        await enviar({ imageMessage: { caption: '/stickersonido 5-50 ' + url } });
+        assert.equal(recibidos[1].audioSeconds, 45);
+        const responderFoto = (caption, quotedMessage) => ({ imageMessage: { caption, contextInfo: { stanzaId:'clip', quotedMessage } } });
+        await enviar(responderFoto('/stickersonido 0:04.003-0:20', { audioMessage: { mimetype: 'audio/mp4' } }));
+        assert.equal(recibidos[2].duracion, 15997);
+        await enviar(responderFoto('/stickersonido 4-20', { conversation: url }));
+        assert.equal(recibidos[3].audioSeconds, 16);
+        await enviar('/stickersonido');
+        assert.equal(recibidos.length, 4);
+        assert.equal(descargas.length, 3);
     });
 }

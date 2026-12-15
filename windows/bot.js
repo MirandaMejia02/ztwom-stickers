@@ -130,13 +130,13 @@ async function descargarZipStickers(msg, archivo, signal) {
 export function crearProcesador(sock, {
     adminJid, chats, gruposPath, sinAuto = new Set(), descargar = descargarVideo, descargarFoto = descargarImagen,
     descargarEnlace = descargarEnlaceVideo, pausaSubida = () => undefined,
-    bajarSticker, obtenerYoutube, descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
+    bajarAdjunto, enviarConSonido, bajarSticker, obtenerYoutube, descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
     pausarEntreTandas = signal => esperar(PAUSA_ENTRE_TANDAS_MS, undefined, { signal }),
 }) {
     const enlacesRecientes = crearEnlacesRecientes();
     const pedidos = new Map();
     const extras = crearExtras({ sock, reaccionar, avisoSubida, pausaSubida, enlaceMultimedia,
-        descargar, descargarEnlace, bajarSticker, obtenerYoutube });
+        descargar, descargarEnlace, bajarAdjunto, enviarConSonido, bajarSticker, obtenerYoutube });
     const turnoDescarga = limitarParalelismo(3);
     let loteEnCurso = false;
     let cerrado = false;
@@ -337,7 +337,7 @@ export function crearProcesador(sock, {
             await sock.sendMessage(chatId, { text: ayudaGrupo(!sinAuto.has(chatId)) }, { quoted: msg });
             return;
         }
-        const extra = leerExtra(texto, enlaceMultimedia);
+        const extra = leerExtra(texto, enlaceMultimedia, contenido);
         if (extra) {
             if (editada || (key.fromMe && !await esCuenta(sock, key, adminJid))) return;
             const autor = key.fromMe ? 'propietario' : autores(key)[0];
@@ -528,7 +528,7 @@ export function crearProcesador(sock, {
             contenido?.videoMessage?.caption ?? contenido?.imageMessage?.caption ?? contenido?.documentMessage?.caption ?? '').trim();
         if (!message?.editedMessage && CONTROLES.has(texto.toLowerCase())) return controlar(msg, texto.toLowerCase());
         const solicitud = leerSolicitud(texto);
-        const esPedido = leerExtra(texto, enlaceMultimedia) || solicitud.comando || /^\/importarstickers(?:\s|$)/i.test(texto) ||
+        const esPedido = leerExtra(texto, enlaceMultimedia, contenido) || solicitud.comando || /^\/importarstickers(?:\s|$)/i.test(texto) ||
             (solicitud.enlace && !NOMBRES_DESCARGA_DIRECTA.has(solicitud.enlace.hostname));
         if (!esPedido || (baileys.isJidGroup(key.remoteJid) && !chats.has(key.remoteJid))) return procesarComando(msg);
         const tarea = ejecutarPedido(msg);

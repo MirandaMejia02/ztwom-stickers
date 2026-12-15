@@ -26,7 +26,7 @@ import java.util.zip.ZipInputStream;
 public final class BotService extends Service {
     static final String STOP = "io.github.mirandamejia02.ztwom.STOP";
     private static final String CHANNEL = "ztwom-bot";
-    private static final String RUNTIME_MARKER = ".preparado-019";
+    private static final String RUNTIME_MARKER = ".preparado-020";
     private static final int NOTIFICATION_ID = 1;
     record State(String message, String code, boolean running) {}
     static volatile State state = new State("Detenido", "", false);

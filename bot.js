@@ -49,9 +49,10 @@ export function esComandoRecuperableAndroid(msg) {
     const contenido = contenidoVisible(msg?.message);
     if (!contenido || contenido.editedMessage) return false;
     const texto = contenido.conversation ?? contenido.extendedTextMessage?.text ??
-        contenido.videoMessage?.caption ?? contenido.documentMessage?.caption ?? '';
-    const extra = leerExtra(texto, enlaceMultimedia);
-    if (extra) return extra.comando === '/gif' || extra.comando === '/audio' && process.env.ZTWOM_WITHOUT_LINKS !== '1';
+        contenido.videoMessage?.caption ?? contenido.imageMessage?.caption ?? contenido.documentMessage?.caption ?? '';
+    const extra = leerExtra(texto, enlaceMultimedia, contenido);
+    if (extra) return extra.comando === '/gif' || extra.comando === 'fotoConAudio' ||
+        (extra.comando === '/audio' && process.env.ZTWOM_WITHOUT_LINKS !== '1');
     const primeraPalabra = texto.trim().split(/\s+/, 1)[0].toLowerCase();
     if ([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_IMPORTAR, '/ayuda'].includes(primeraPalabra)) return true;
     return process.env.ZTWOM_WITHOUT_LINKS !== '1' && COMANDOS.has(leerSolicitud(texto).comando);
@@ -223,7 +224,7 @@ async function descargarZipStickers(msg, archivo, pedido) {
 
 export function crearProcesador(sock, {
     adminJid, chats, gruposPath, sinAuto = new Set(), descargar = descargarVideo, descargarEnlace = descargarEnlaceVideo,
-    bajarSticker, obtenerYoutube, descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
+    bajarAdjunto, enviarConSonido, bajarSticker, obtenerYoutube, descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
     pausarEntreTandas = signal => esperar(PAUSA_ENTRE_TANDAS_MS, undefined, { signal }),
     pausaSubida = () => undefined,
     hayConexion = () => true, espacioLibre = espacioDisponible,
@@ -236,7 +237,7 @@ export function crearProcesador(sock, {
     };
     const cola = crearColaMovil(progreso);
     const extras = crearExtras({ sock, reaccionar, avisoSubida, pausaSubida, enlaceMultimedia,
-        descargar, descargarEnlace, bajarSticker, obtenerYoutube, progreso });
+        descargar, descargarEnlace, bajarAdjunto, enviarConSonido, bajarSticker, obtenerYoutube, progreso });
     const autores = key => (baileys.isJidGroup(key.remoteJid)
         ? [key.participant, key.participantAlt] : [key.remoteJid, key.remoteJidAlt])
         .filter(Boolean).map(baileys.jidNormalizedUser);
@@ -376,7 +377,7 @@ export function crearProcesador(sock, {
         const privado = esChatPrivado(chatId);
         const control = !editada && argumentos.length === 0 && (comando === '/activar' || comando === '/desactivar');
         const privadoMovil = perfilMovil && privado;
-        const extra = leerExtra(texto, enlaceMultimedia);
+        const extra = leerExtra(texto, enlaceMultimedia, contenido);
         if (privadoMovil && !extra && !control && !CONTROLES.has(comando) && comando !== '/ayuda' && comando !== COMANDO_IMPORTAR
             && !COMANDOS.has(comando) && !leerSolicitud(texto).enlace) return;
         const idsChat = privadoMovil ? await aliasChatPrivado(sock, key, chats, adminJid) : [chatId];
