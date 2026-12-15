@@ -4,18 +4,18 @@ Esta versión alfa aloja el bot de WhatsApp en el teléfono que instala la app. 
 
 Antes de vincular tu cuenta, leé las [normas de uso responsable](../README.md#uso-responsable).
 
-La alfa local 0.1.20 incorpora fotos con sonido y [audio de hasta 45 segundos, GIF y paquetes](../README.md#audio-gif-y-paquetes-para-tiktok). El APK requiere pruebas en un teléfono, en particular la extracción de YouTube y la importación manual de GIF en TikTok.
+La [alfa 0.1.20](REVISION-0.1.20.md) incorpora fotos con sonido y [audio de hasta 45 segundos, GIF y paquetes](../README.md#audio-gif-y-paquetes-para-tiktok). El APK requiere pruebas en un teléfono, en particular la extracción de YouTube y la importación manual de GIF en TikTok.
 
 ## Verificar la descarga
 
-[Descargar la alfa 0.1.17 para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.17-alpha) · [Privacidad](../PRIVACY.md) · [Firma de publicación](FIRMA.md)
+[Descargar la alfa 0.1.20 para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.20-alpha) · [Privacidad](../PRIVACY.md) · [Firma de publicación](FIRMA.md)
 
-La alfa 0.1.17 conserva la firma de publicación de la 0.1.16 y mantiene la depuración desactivada. Si tenés la 0.1.16, detené el bot e instalá el APK encima para conservar la sesión local. Para pasar desde 0.1.14 o 0.1.15, detené el bot y cerrá la sesión correspondiente en WhatsApp → Dispositivos vinculados. Desinstalá la app anterior, instalá la nueva y volvé a vincular y activar los chats. Se borran los datos de ZtwoM al desinstalar. No hace falta desinstalar WhatsApp.
+La alfa 0.1.20 conserva la firma de publicación de la 0.1.16 y mantiene la depuración desactivada. Si tenés una alfa con esa firma, detené el bot e instalá el APK encima para conservar la sesión local. Para pasar desde 0.1.14 o 0.1.15, detené el bot y cerrá la sesión correspondiente en WhatsApp → Dispositivos vinculados. Desinstalá la app anterior, instalá la nueva y volvé a vincular y activar los chats. Se borran los datos de ZtwoM al desinstalar. No hace falta desinstalar WhatsApp.
 
 En PowerShell, desde la carpeta de la descarga, ejecutá
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\ZtwoM-Android-0.1.17-alpha-arm64.apk
+Get-FileHash -Algorithm SHA256 .\ZtwoM-Android-0.1.20-alpha-arm64.apk
 ```
 
 Compará los 64 caracteres con la fila de tu archivo en [SHA256SUMS](../SHA256SUMS). En Android podés usar una herramienta local de cálculo SHA-256. Si el resultado difiere, descartá el archivo. El SHA-256 de cada APK cambia entre versiones. La huella del certificado de firma se verifica por separado con `apksigner verify --print-certs`.
@@ -27,7 +27,7 @@ Compará los 64 caracteres con la fila de tu archivo en [SHA256SUMS](../SHA256SU
 3. Cuando ZtwoM diga **Conectado**, escribí `/activar` desde la cuenta vinculada, en el chat contigo mismo, en un chat de dos personas o en un grupo. Respondé a un ZIP con `/importarstickers` o a un video adjunto con `/stickersonido`. Los participantes de un chat activado pueden usar los comandos y ven el resultado en ese chat.
 4. Probá que responda con la pantalla bloqueada y después de cambiar entre Wi-Fi y datos móviles. Para detenerlo, usá **Detener bot** en la app o en su notificación.
 
-## Cola de la alfa 0.1.18
+## Cola de pedidos
 
 El APK admite dos chats activos. Procesa una solicitud de multimedia por vez y acepta una en espera. Para dejar pasar otro pedido, usá `/pausar`. Hay espacio para tres pedidos en total contando los pausados.
 

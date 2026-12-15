@@ -4,13 +4,13 @@ Proyecto personal, gratuito y de código abierto. Exporta stickers que aparecen 
 
 ## Seguridad y privacidad
 
-[Qué datos maneja el bot](PRIVACY.md) · [Reportar un problema en privado](SECURITY.md) · [Verificar el APK](android/README.md#verificar-la-descarga) · [Huellas SHA-256](SHA256SUMS) · [Resultados y pruebas pendientes](android/REVISION-0.1.17.md)
+[Qué datos maneja el bot](PRIVACY.md) · [Reportar un problema en privado](SECURITY.md) · [Verificar el APK](android/README.md#verificar-la-descarga) · [Huellas SHA-256](SHA256SUMS) · [Resultados y pruebas pendientes](android/REVISION-0.1.20.md)
 
 La sesión se guarda donde ejecutás el bot. Vinculalo en un equipo de confianza. El proceso puede recibir mensajes de la cuenta antes de filtrar los chats activados. Detenerlo conserva la vinculación.
 
-**[Descargar Android 0.1.17 alfa para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.17-alpha).** Si usás la 0.1.16, detené el bot e instalá el APK encima para conservar tus datos.
+**[Descargar Android 0.1.20 alfa para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.20-alpha).** Si usás una alfa firmada desde la 0.1.16, detené el bot e instalá el APK encima para conservar tus datos.
 
-La [alfa 0.1.18 en preparación](android/REVISION-0.1.18.md) agrega controles de cola y progreso de los pedidos en Android. Para instalarla sobre la 0.1.17, detené el bot y actualizá con el APK firmado sin desinstalar.
+La alfa 0.1.20 permite combinar una foto con hasta 45 segundos de audio, convertir stickers animados en GIF y exportar paquetes. También incluye [controles de cola y progreso en Android](android/README.md#cola-de-pedidos).
 
 **Cambio de firma en Android 0.1.16-alpha.** Si venís de una alfa con firma de depuración, primero detené ZtwoM y cerrá su sesión desde WhatsApp. Desinstalá la versión anterior, instalá la nueva y volvé a vincular y activar tus chats. La desinstalación borra los datos locales de ZtwoM.
 
