@@ -191,6 +191,10 @@ Con el bot conectado, podés mandar desde WhatsApp móvil un video, un enlace co
 
 La extensión sirve para obtener en lote los stickers que TikTok muestra en el chat de su versión web. La versión actual no tiene un exportador de favoritos de la aplicación móvil de TikTok.
 
+## Créditos y agradecimientos
+
+Gracias a mi amigo y compañero [José Carlos López (@Jos3C190)](https://github.com/Jos3C190). Para crear ZtwoM, tomé como referencia su idea de convertir videos en stickers con un bot de WhatsApp.
+
 ## Dependencias y licencia
 
 El bot se conecta mediante [Baileys](https://github.com/WhiskeySockets/Baileys) y usa [wa-sound-sticker](https://github.com/alkhrzmy/wa-sound-sticker), [Pino](https://github.com/pinojs/pino) y [qrcode-terminal](https://github.com/gtanner/qrcode-terminal). El instalador descarga Node.js, FFmpeg, FFprobe y yt-dlp. Las dependencias y herramientas se instalan por separado y cada una conserva su licencia.
