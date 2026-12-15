@@ -42,7 +42,7 @@ async function preparar(t, opciones = {}, socket = {}) {
         key: { remoteJid, fromMe, id, remoteJidAlt },
         message: typeof message === 'string' ? { conversation: message } : message,
     });
-    return { enviar, respuestas, gruposPath };
+    return { enviar, respuestas, gruposPath, procesar };
 }
 
 test('solo la cuenta vinculada activa dos chats y el mismo chat conserva un único cupo', async t => {
@@ -159,9 +159,13 @@ test('importa 232 stickers de un ZIP mayor de 25 MB en ocho tandas y omite dupli
         },
         prepararTandas: (ruta, directorio, limites) => prepararTandasStickers(
             ruta, directorio, limites,
-            async (_archivo, _directorio, _extension, imagen) => ({
-                webpBuffer: Buffer.from(imagen.subarray(0, imagen.indexOf(0))), isAnimated: false,
-            }),
+            async (_archivo, _directorio, _extension, imagen) => {
+                const webpBuffer = Buffer.from(imagen.subarray(0, imagen.indexOf(0)));
+                if (webpBuffer.toString() === 'imagen 1') {
+                    assert.equal(respuestas.filter(r => r.sticker).length, 1, 'Debe entregar antes de convertir la segunda imagen');
+                }
+                return { webpBuffer, isAnimated: false };
+            }, true,
         ),
         async pausarEntreTandas() {
             pausas.push(respuestas.filter(respuesta => respuesta.sticker).length);
@@ -392,4 +396,120 @@ test('al iniciar, descarta los comandos recibidos antes de iniciar ZtwoM', () =>
         message: { videoMessage: { caption: '/sticker' } },
         messageTimestamp: ahora / 1000 - 5,
     }), false);
+});
+
+test('Android pausa una descarga, deja pasar otro pedido y reanuda el original', { timeout: 4000 }, async t => {
+    const inicio = Promise.withResolvers();
+    const intentos = [];
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([grupo]),
+        async descargarEnlace(url, ruta, opciones, signal) {
+            intentos.push(url);
+            if (intentos.length === 1) {
+                inicio.resolve(signal);
+                await new Promise((_, rechazar) => signal.addEventListener('abort', () => rechazar(signal.reason), { once: true }));
+            }
+            await writeFile(ruta, 'MP4 simulado');
+        },
+    });
+    const primero = enviar(grupo, '/descargar original https://x.com/ejemplo/status/101');
+    const signal = await inicio.promise;
+    await enviar(grupo, '/pausar');
+    assert.ok(signal.aborted);
+    await enviar(grupo, '/descargar original https://x.com/ejemplo/status/102');
+    await enviar(grupo, '/seguir');
+    assert.equal(await primero, true);
+    assert.deepEqual(intentos.map(url => url.slice(-3)), ['101', '102', '101']);
+    assert.equal(respuestas.filter(r => r.document).length, 2);
+});
+
+test('Android detiene el lote de mensajes sin enviar ni descargar los pedidos en espera', { timeout: 4000 }, async t => {
+    let envios = 0;
+    const { procesar, respuestas } = await preparar(t, {
+        chats: new Set([grupo]),
+        async descargar() { envios++; },
+    });
+    const msg = (id, message) => ({ key: { remoteJid: grupo, fromMe: true, id }, message });
+    await procesar.lote([
+        msg('1', { videoMessage: { caption: '/sticker' } }),
+        msg('2', { videoMessage: { caption: '/stickersonido' } }),
+        msg('3', { conversation: '/detener' }),
+    ]);
+    assert.equal(envios, 0);
+    assert.ok(respuestas.some(r => /Cancelé 2 pedidos/.test(r.text)));
+    assert.ok(!respuestas.some(r => r.sticker));
+});
+
+test('Android conserva la posición del ZIP pausado y rechaza controles ajenos', { timeout: 4000 }, async t => {
+    const inicio = Promise.withResolvers();
+    let intentos = 0;
+    const { procesar, respuestas, enviar } = await preparar(t, {
+        chats: new Set([grupo, contacto]),
+        async descargarZip() {},
+        async *prepararTandas() {
+            for (const numero of [1, 2]) {
+                yield { numero, total: 2, stickers: [{ webpBuffer: Buffer.from([numero]) }], duplicados: 0, omitidos: 0 };
+            }
+        },
+        async pausarEntreTandas(signal) {
+            if (intentos++) return;
+            inicio.resolve(signal);
+            await new Promise((_, rechazar) => signal.addEventListener('abort', () => rechazar(signal.reason), { once: true }));
+        },
+    });
+    const mando = (participant, orden) => procesar({
+        key: { remoteJid: grupo, participant, id: orden },
+        message: { conversation: orden },
+    });
+    const lote = procesar({ key: { remoteJid: grupo, participant: contacto, id: 'ZIP' },
+        message: { documentMessage: { caption: '/importarstickers', fileName: 'lote.zip' } } });
+    const signal = await inicio.promise;
+    await mando('15550000123@s.whatsapp.net', '/detener');
+    await enviar(contacto, '/detener');
+    assert.equal(signal.aborted, false);
+    await mando(contacto, '/pausar');
+    assert.equal(signal.aborted, true);
+    await enviar(grupo, '/seguir');
+    assert.equal(await lote, true);
+    assert.deepEqual(respuestas.filter(r => r.sticker).map(r => r.sticker[0]), [1, 2]);
+});
+
+test('Android cancela lo pausado al desconectarse y no duplica la entrega', { timeout: 4000 }, async t => {
+    const inicio = Promise.withResolvers();
+    const { enviar, procesar, respuestas } = await preparar(t, {
+        chats: new Set([contacto]),
+        async descargar(_msg, archivo, signal) {
+            inicio.resolve();
+            await new Promise((_, rechazar) => signal.addEventListener('abort', () => rechazar(signal.reason), { once: true }));
+        },
+    });
+    const pendiente = enviar(contacto, { videoMessage: { caption: '/sticker' } });
+    await inicio.promise;
+    await enviar(contacto, '/pausar');
+    procesar.cancelarTodo();
+    assert.equal(await pendiente, false);
+    assert.ok(!respuestas.some(r => r.sticker));
+});
+
+test('Android evita procesar multimedia durante la pausa de subidas', async t => {
+    let intentos = 0;
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([contacto]),
+        pausaSubida: () => ({ estado: 429, aviso: 'Pausa de 5 minutos.' }),
+        async descargar() { intentos++; },
+    });
+    await enviar(contacto, { videoMessage: { caption: '/sticker' } });
+    assert.equal(intentos, 0);
+    assert.equal(respuestas[0].text, 'Pausa de 5 minutos.');
+});
+
+test('la reconexión espacia los cortes y se restablece tras un minuto estable', async () => {
+    const { crearReconexion } = await import('./reconexion.js');
+    let ahora = 0;
+    const politica = crearReconexion(() => ahora);
+    assert.deepEqual(Array.from({ length: 7 }, () => politica.siguiente()), [2000, 4000, 8000, 16000, 32000, 60000, 60000]);
+    assert.equal(politica.siguiente(true), 1000);
+    politica.conectado();
+    ahora += 61_000;
+    assert.equal(politica.siguiente(), 2000);
 });

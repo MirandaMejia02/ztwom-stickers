@@ -1,3 +1,4 @@
+import { ayudaExtras, crearExtras, leerExtra } from '../extras.js';
 import { avisoSubida, falloSubida } from '../subidas.js';
 import { crearEnlacesRecientes } from '../privacidad.js';
 import * as baileys from '@whiskeysockets/baileys';
@@ -42,6 +43,7 @@ function mensajeDeVideo(contenido) {
 function ayudaGrupo(automatico) {
     return [
         '*Comandos del bot*',
+        ...ayudaExtras,
         '',
         '/sticker — respondé a una foto para convertirla completa, sin borde. También acepta videos y fotos públicas de Instagram.',
         'Para GIF o videos públicos de X, Instagram y Facebook, usá /sticker junto al enlace. Si no hay pista de audio, /stickersonido también entrega la animación muda.',
@@ -128,11 +130,13 @@ async function descargarZipStickers(msg, archivo, signal) {
 export function crearProcesador(sock, {
     adminJid, chats, gruposPath, sinAuto = new Set(), descargar = descargarVideo, descargarFoto = descargarImagen,
     descargarEnlace = descargarEnlaceVideo, pausaSubida = () => undefined,
-    descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
+    bajarAdjunto, enviarConSonido, bajarSticker, obtenerYoutube, descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
     pausarEntreTandas = signal => esperar(PAUSA_ENTRE_TANDAS_MS, undefined, { signal }),
 }) {
     const enlacesRecientes = crearEnlacesRecientes();
     const pedidos = new Map();
+    const extras = crearExtras({ sock, reaccionar, avisoSubida, pausaSubida, enlaceMultimedia,
+        descargar, descargarEnlace, bajarAdjunto, enviarConSonido, bajarSticker, obtenerYoutube });
     const turnoDescarga = limitarParalelismo(3);
     let loteEnCurso = false;
     let cerrado = false;
@@ -296,6 +300,7 @@ export function crearProcesador(sock, {
             if (comando === '/activar') chats.add(chatId);
             else {
                 chats.delete(chatId);
+                extras.limpiar(chatId);
                 enlacesRecientes.olvidar(chatId);
                 for (const [activo, datos] of pedidos) if (datos.chat === chatId) activo.detener();
             }
@@ -331,6 +336,19 @@ export function crearProcesador(sock, {
         if (!editada && comando === '/ayuda' && argumentos.length === 0) {
             await sock.sendMessage(chatId, { text: ayudaGrupo(!sinAuto.has(chatId)) }, { quoted: msg });
             return;
+        }
+        const extra = leerExtra(texto, enlaceMultimedia, contenido);
+        if (extra) {
+            if (editada || (key.fromMe && !await esCuenta(sock, key, adminJid))) return;
+            const autor = key.fromMe ? 'propietario' : autores(key)[0];
+            const text = extras.inmediato(extra, chatId, autor, () => {
+                const lista = [...pedidos].filter(([p, info]) => p !== pedido && info.chat === chatId && !p.signal.aborted);
+                return { total: lista.length, pausados: lista.filter(([p]) => p.pausado).length };
+            });
+            if (text) return sock.sendMessage(chatId, { text }, { quoted: msg });
+            const contexto = mensajeConComando?.contextInfo;
+            return extras.ejecutar({ msg, extra, contenido, contexto, citado: contenidoVisible(contexto?.quotedMessage),
+                chat: chatId, autor, pedido, activo: () => !cerrado && chats.has(chatId), entregando: () => pedidos.delete(pedido) });
         }
         const solicitud = leerSolicitud(texto);
         if (!solicitud.argumentos && (!solicitud.enlace || editada || mensajeConComando?.caption)) return;
@@ -510,7 +528,7 @@ export function crearProcesador(sock, {
             contenido?.videoMessage?.caption ?? contenido?.imageMessage?.caption ?? contenido?.documentMessage?.caption ?? '').trim();
         if (!message?.editedMessage && CONTROLES.has(texto.toLowerCase())) return controlar(msg, texto.toLowerCase());
         const solicitud = leerSolicitud(texto);
-        const esPedido = solicitud.comando || /^\/importarstickers(?:\s|$)/i.test(texto) ||
+        const esPedido = leerExtra(texto, enlaceMultimedia, contenido) || solicitud.comando || /^\/importarstickers(?:\s|$)/i.test(texto) ||
             (solicitud.enlace && !NOMBRES_DESCARGA_DIRECTA.has(solicitud.enlace.hostname));
         if (!esPedido || (baileys.isJidGroup(key.remoteJid) && !chats.has(key.remoteJid))) return procesarComando(msg);
         const tarea = ejecutarPedido(msg);
@@ -540,6 +558,7 @@ export function crearProcesador(sock, {
     };
     procesar.cancelarTodo = () => {
         cerrado = true;
+        extras.limpiar();
         enlacesRecientes.cerrar();
         for (const pedido of pedidos.keys()) pedido.detener();
     };

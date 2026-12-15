@@ -46,7 +46,7 @@ def inspect(apk, fingerprint):
             files = bot.namelist()
             require(len(files) == len(set(files)), "Archivo duplicado")
             require(not any(re.search(r"(^|/)(sesion_bot[^/]*|creds\.json|\.env|grupos\.json)(/|$)", f, re.I) for f in files), "Datos locales en bot.zip")
-            sources = {"bot.js", "index.js", "descargas.js", "envio-sticker.js", "grupos.js", "media.js",
+            sources = {"bot.js", "clips.js", "extras.js", "packs.js", "extension/zip.js", "cola.js", "cola-movil.js", "subidas.js", "reconexion.js", "index.js", "descargas.js", "envio-sticker.js", "grupos.js", "media.js",
                        "lotes-stickers.js", "opciones-sticker.js", "privacidad.js", "sesion.js", "package.json", "LICENSE"}
             require({f for f in files if not f.startswith("node_modules/")} == sources | {"yt-dlp"}, "Contenido inesperado")
             for name in sources:

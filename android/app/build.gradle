@@ -16,8 +16,8 @@ android {
         applicationId = 'io.github.mirandamejia02.ztwom'
         minSdk = 26
         targetSdk = 36
-        versionCode 18
-        versionName '0.1.17-alpha'
+        versionCode 21
+        versionName '0.1.20-alpha'
         ndk.abiFilters.addAll(abis)
     }
 

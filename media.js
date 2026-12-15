@@ -62,7 +62,7 @@ function sostenerUltimoCuadro(webp, duracionMs) {
     ultimo.data.writeUIntLE(Math.max(1, duracionMs - inicioUltimoMs), 12, 3);
 }
 
-async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { original, loop, sinSonido, perfilMovil }) {
+async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { original, loop, sinSonido, perfilMovil, signal }) {
     const fpsPorDuracion = (maximo, cuadros) => Math.min(maximo, Math.floor(cuadros / segundos));
     const ajustesCortos = [
         { fps: FPS_MAX_STICKER, calidad: 48, detalle: 512 },
@@ -169,7 +169,7 @@ async function generarSticker(entrada, output, segundos, fpsOrigen, meta, { orig
             '-vf', filtros.join(','),
             '-c:v', 'libwebp_anim', '-loop', '0', '-compression_level', rapido ? '2' : '5',
             '-quality', String(calidad), output,
-        ], opcionesVideo);
+        ], { ...opcionesVideo, signal });
         const webp = injectWhatsAppExif(await readFile(output), meta, {
             forceAnimatedDurationMs: Math.round(segundos * 1000),
         });
@@ -215,13 +215,13 @@ export async function empaquetarMP4(entrada, salida, signal, { compatibleWhatsAp
     ], { ...opciones, timeout: 120_000, signal });
 }
 
-export async function prepararVideoParaWhatsApp(archivo) {
-    const { duracion } = await inspeccionarVideo(archivo);
+export async function prepararVideoParaWhatsApp(archivo, signal) {
+    const { duracion } = await inspeccionarVideo(archivo, signal);
     const miniatura = await ejecutar(ffmpeg, [
         '-nostdin', '-v', 'error', ...entradaLocal, '-i', archivo, '-map', '0:v:0',
         '-frames:v', '1', '-vf', 'scale=96:96:force_original_aspect_ratio=decrease',
         '-c:v', 'mjpeg', '-f', 'image2pipe', 'pipe:1',
-    ], { ...opciones, encoding: 'buffer' }).then(({ stdout }) => stdout).catch(() => null);
+    ], { ...opciones, signal, encoding: 'buffer' }).then(({ stdout }) => stdout).catch(() => null);
 
     return {
         video: { url: archivo },
@@ -233,9 +233,9 @@ export async function prepararVideoParaWhatsApp(archivo) {
 
 export async function convertirVideo(input, directorio, inicioSegundos = 0, {
     original = false, loop = false, repetir = false, maxima = false, finSegundos, audioConAnimacion = false,
-    sinSonido = false, perfilMovil = false, segundosCiclo = SEGUNDOS_ANIMACION_LOOP,
+    sinSonido = false, perfilMovil = false, signal, segundosCiclo = SEGUNDOS_ANIMACION_LOOP,
 } = {}) {
-    const { video, tieneAudio, duracion } = await inspeccionarVideo(input);
+    const { video, tieneAudio, duracion } = await inspeccionarVideo(input, signal);
     if (!sinSonido && !tieneAudio) {
         throw new ErrorDeVideo('Ese video no tiene una pista de audio. Podés usar /sticker para convertirlo sin sonido.');
     }
@@ -258,7 +258,7 @@ export async function convertirVideo(input, directorio, inicioSegundos = 0, {
     const meta = buildWhatsAppStickerMeta({ packName: 'Stickers', publisher: 'ZtwoM', emojis });
     const webpBuffer = await generarSticker(
         entrada, join(directorio, 'sticker.webp'), segundosAnimados, fpsOrigen, meta,
-        { original: original || maxima, loop: loop && !maxima, sinSonido, perfilMovil },
+        { original: original || maxima, loop: loop && !maxima, sinSonido, perfilMovil, signal },
     );
     const sticker = { webpBuffer, width: 512, height: 512, isAnimated: true, emojis };
     if (sinSonido) return sticker;
@@ -270,7 +270,7 @@ export async function convertirVideo(input, directorio, inicioSegundos = 0, {
         '-t', String(segundosAudio), '-map', '0:a:0', '-vn', '-af', 'aresample=48000:async=1:first_pts=0,apad',
         '-c:a', 'libopus', '-ar', '48000', '-ac', '1', '-b:a', '64k', '-application', 'audio',
         '-map_metadata', '-1', '-f', 'ogg', oggPath,
-    ], opciones);
+    ], { ...opciones, signal });
 
     if (loop && !audioConAnimacion && !repetir) {
         sostenerUltimoCuadro(webpBuffer, Math.round(segundosAudio * 1000));
@@ -291,7 +291,7 @@ const FORMATOS_IMPORTABLES = new Map([
     ['.mp4', entradaLocal],
 ]);
 
-export async function convertirStickerImportado(archivo, directorio, extension, original, { fijo = false } = {}) {
+export async function convertirStickerImportado(archivo, directorio, extension, original, { fijo = false, signal } = {}) {
     try {
         const esWebp = extension === '.webp' || extension === '.awebp';
         const duraciones = esWebp ? readWebpChunks(original)
@@ -302,7 +302,7 @@ export async function convertirStickerImportado(archivo, directorio, extension, 
         const { stdout } = await ejecutar(ffprobe, [
             '-v', 'error', ...entrada, '-select_streams', 'v:0', '-show_entries',
             'stream=width,height,duration,avg_frame_rate:format=duration', '-of', 'json',
-        ], opciones);
+        ], { ...opciones, signal });
         const { streams, format } = JSON.parse(stdout);
         const video = streams[0];
         if (!(video?.width > 0 && video?.height > 0 && video.width * video.height <= 16_777_216)) {
@@ -321,7 +321,7 @@ export async function convertirStickerImportado(archivo, directorio, extension, 
             const fps = Number.isFinite(tasa) && tasa > 0 ? Math.max(1, tasa) : 24;
             if (!(segundos > 0)) throw new ErrorDeVideo('La animación no tiene una duración válida.');
             const webpBuffer = await generarSticker(entrada, salida, Math.min(10, segundos), fps, meta,
-                { original: true, loop: false, sinSonido: true });
+                { original: true, loop: false, sinSonido: true, signal });
             return { webpBuffer, isAnimated: true };
         }
 
@@ -330,11 +330,12 @@ export async function convertirStickerImportado(archivo, directorio, extension, 
                 '-nostdin', '-v', 'error', '-y', ...entrada, '-map', '0:v:0', '-an', '-frames:v', '1',
                 '-vf', 'scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1:flags=lanczos,format=yuva420p,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black@0',
                 '-c:v', 'libwebp', '-compression_level', '5', '-quality', String(calidad), salida,
-            ], opciones);
+            ], { ...opciones, signal });
             const webpBuffer = injectWhatsAppExif(await readFile(salida), meta);
             if (webpBuffer.length <= 100_000) return { webpBuffer, isAnimated: false };
         }
     } catch (error) {
+        signal?.throwIfAborted();
         if (error instanceof ErrorDeVideo) throw error;
         throw new ErrorDeVideo('No pude leer la imagen del ZIP.', { cause: error });
     }

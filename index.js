@@ -30,7 +30,8 @@ const vincularConCodigo = process.argv.includes('--codigo');
 const perfilMovil = process.env.ZTWOM_ANDROID_MEDIA === '1';
 // El APK incluye solo el procesador de la raíz y omite la carpeta windows.
 const windows = process.platform === 'win32' && !perfilMovil;
-const medios = windows ? await import('./subidas.js') : null;
+const medios = windows || perfilMovil ? await import('./subidas.js') : null;
+const reconexion = perfilMovil ? (await import('./reconexion.js')).crearReconexion() : null;
 const subidas = medios?.crearControlSubidas();
 let probar = windows && process.argv.includes('--probar-subida');
 const crearBot = windows
@@ -64,12 +65,14 @@ async function iniciarBot() {
         shouldSyncHistoryMessage: ({ syncType }) =>
             syncType !== proto.HistorySync.HistorySyncType.RECENT &&
             syncType !== proto.HistorySync.HistorySyncType.FULL,
-        ...(perfilMovil ? { keepAliveIntervalMs: 20_000 } : {}),
+        ...(perfilMovil ? { keepAliveIntervalMs: 15_000, connectTimeoutMs: 25_000 } : {}),
     });
     let codigoSolicitado = false;
     let codigoMostrado = false;
     let guardado = Promise.resolve();
     let disponible = false;
+    let cerrado = false;
+    let avisoPendientes;
     let pendientesRecibidos = false;
     let listoAnunciado = false;
     medios?.instalarSubida(sock, subidas);
@@ -87,6 +90,7 @@ async function iniciarBot() {
         }
     }
     sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, isNewLogin, receivedPendingNotifications }) => {
+        if (cerrado) return;
         if (qr && solicitarCodigo && !codigoSolicitado) {
             codigoSolicitado = true;
             try {
@@ -109,7 +113,14 @@ async function iniciarBot() {
         if (connection === 'open') {
             disponible = true;
             if (perfilMovil) {
-                if (!pendientesRecibidos) console.log('Bot sincronizando pendientes.');
+                reconexion.conectado();
+                if (!pendientesRecibidos) {
+                    console.log('Bot sincronizando pendientes.');
+                    // Algunas reconexiones no traen la notificación de fin de sincronización.
+                    avisoPendientes = setTimeout(() => {
+                        if (disponible && !listoAnunciado) console.log('Bot conectado. Sincronización pendiente.');
+                    }, 12_000);
+                }
                 void responderAndroid(pendientesAndroid.splice(0));
             } else {
                 console.log('Bot conectado.');
@@ -124,6 +135,8 @@ async function iniciarBot() {
         }
         if (perfilMovil && connection !== 'close') anunciarListoAndroid();
         if (connection !== 'close') return;
+        cerrado = true;
+        clearTimeout(avisoPendientes);
         disponible = false;
         procesar.cancelarTodo?.();
         pendientesAndroid.length = 0;
@@ -141,8 +154,9 @@ async function iniciarBot() {
             console.log('Volvé a ejecutar el bot para pedir un código nuevo.');
             return;
         }
-        if (perfilMovil) console.log('Reconectando con WhatsApp.');
-        setTimeout(conectar, 3000);
+        const espera = reconexion?.siguiente(reinicioEsperado) ?? 3000;
+        if (perfilMovil) console.log(`Reconectando en ${espera / 1000} s.`);
+        setTimeout(conectar, espera);
     });
     async function responderMensajes(messages) {
         if (procesar.lote) return procesar.lote(messages);
@@ -155,12 +169,12 @@ async function iniciarBot() {
         }
     }
     async function responderAndroid(entradas) {
-        for (const { type, msg } of entradas) {
-            if (!disponible) return;
-            if (filtrarAndroid(type, msg)) await responderMensajes([msg]);
-        }
+        if (!disponible) return;
+        const nuevos = entradas.filter(({ type, msg }) => filtrarAndroid(type, msg));
+        await responderMensajes(nuevos.map(({ msg }) => msg));
     }
     sock.ev.on('messages.upsert', async ({ type, messages }) => {
+        if (cerrado) return;
         if (!perfilMovil) {
             if (type === 'notify') await responderMensajes(messages);
             return;
@@ -180,6 +194,7 @@ async function iniciarBot() {
         }
     });
     sock.ev.on('messages.update', async cambios => {
+        if (cerrado) return;
         await responderMensajes(cambios
             .filter(({ update }) => update.message?.editedMessage?.message)
             .map(({ key, update }) => ({ key, message: update.message })));
