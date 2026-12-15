@@ -10,7 +10,7 @@ import { ErrorDeVideo, ffmpeg, ffprobe, guardarVideo, MAX_SEGUNDOS, MAX_VIDEO_BY
 
 const ejecutar = promisify(execFile);
 const MAX_MS = MAX_SEGUNDOS * 1000;
-const ayuda = 'Respondé a un video o enlace con /audio o /audio mp3. Para recortar usá /audio 5-20 o /audio 0:00.003-0:10 (máximo 45 segundos).';
+const ayuda = 'Respondé a un video o enlace con /audio mp3 para la pista completa. Para recortar usá /audio 5-20 o /audio mp3 0:00.003-0:10 (máximo 45 segundos).';
 const largo = 'Elegí un fragmento de hasta 45 segundos. Por ejemplo, /audio 5-20.';
 
 export function youtube(texto) {
@@ -78,6 +78,15 @@ async function recortarFlujo(flujo, archivo, { inicio, fin }, signal) {
     }
 }
 
+function mp3Completo({ mp3, inicio, fin, sticker }) {
+    return mp3 && !sticker && inicio === 0 && fin === undefined;
+}
+
+export function filtroYoutube(opciones) {
+    const corto = !opciones.fin && !mp3Completo(opciones);
+    return '!is_live & !is_upcoming' + (corto ? ' & duration <= ' + MAX_SEGUNDOS : '');
+}
+
 // Solo pista de audio. Nunca solicitar listas, directos ni formatos con video.
 export async function bajarYoutube(url, archivo, opciones, pedido) {
     const origen = youtube(url);
@@ -85,14 +94,20 @@ export async function bajarYoutube(url, archivo, opciones, pedido) {
     const python = process.env.ZTWOM_PYTHON;
     const win = process.platform === 'win32';
     const exe = python ?? process.env.ZTWOM_YTDLP ?? (win ? fileURLToPath(new URL('./.runtime/yt-dlp.exe', import.meta.url)) : 'yt-dlp');
-    const signal = AbortSignal.any([pedido, AbortSignal.timeout(60000)]);
+    const completa = mp3Completo(opciones);
+    const signal = AbortSignal.any([pedido, AbortSignal.timeout(completa ? 120000 : 60000)]);
+    // Elegí una pista que quepa antes de descargar. La mezcla 5.1 puede superar
+    // el límite aunque el mismo video ofrezca una pista estéreo completa.
+    const m4a = 'ba[ext=m4a][protocol=https][vcodec=none]';
+    const compatible = m4a + '[filesize<=?' + MAX_VIDEO_BYTES + ']';
+    const formato = completa ? compatible + '[audio_channels<=?2]/' + compatible : m4a;
     const proceso = spawn(exe, [
         ...(python ? ['-B', '-s', process.env.ZTWOM_YTDLP] : []),
         '--ignore-config', '--no-plugin-dirs', '--no-cache-dir', '--quiet', '--no-warnings',
-        '--no-playlist', '--use-extractors', '^youtube$', '--match-filters', '!is_live & !is_upcoming' + (opciones.fin ? '' : ' & duration <= 45'),
+        '--no-playlist', '--use-extractors', '^youtube$', '--match-filters', filtroYoutube(opciones),
         ...(win || python ? ['--js-runtimes', 'node:' + process.execPath] : []),
         '--socket-timeout', '12', '--retries', '1', '--max-filesize', String(MAX_VIDEO_BYTES),
-        '-f', 'ba[ext=m4a][protocol=https][vcodec=none]', '-o', '-', '--', origen.href,
+        '-f', formato, '-o', '-', '--', origen.href,
     ], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], signal });
     try {
         if (opciones.fin) {
@@ -102,8 +117,12 @@ export async function bajarYoutube(url, archivo, opciones, pedido) {
         const [salida] = await Promise.all([once(proceso, 'close'),
             guardarVideo(proceso.stdout, archivo, signal, { maxBytes: MAX_VIDEO_BYTES,
                 aviso: 'La pista supera 25 MB. Probá con un video más corto.' })]);
-        if (salida[0] !== 0) throw new Error();
-        if (!(await stat(archivo)).size) throw new ErrorDeVideo('YouTube no entregó un clip corto. ' + largo);
+        if (salida[0] !== 0 && !completa) throw new Error();
+        if (salida[0] !== 0 || !(await stat(archivo)).size) {
+            throw new ErrorDeVideo(completa
+                ? 'YouTube no entregó una pista pública compatible de hasta 25 MB. Probá con otro enlace.'
+                : 'YouTube no entregó un clip corto. ' + largo);
+        }
     } catch (error) {
         pedido.throwIfAborted();
         if (error instanceof ErrorDeVideo) throw error;
@@ -129,17 +148,31 @@ export async function extraerClip(archivo, carpeta, { inicio, fin, mp3, formato 
         ms = Math.round(1000 * (Number(streams[0].duration) || Number(format?.duration)));
     }
     if (!Number.isFinite(ms) || ms <= 0) throw new ErrorDeVideo('No pude medir la duración del audio.');
-    if (!fin && ms > MAX_MS) throw new ErrorDeVideo(largo);
+    const completa = mp3Completo({ mp3, inicio, fin, sticker });
     if (inicio >= ms || fin > ms) throw new ErrorDeVideo('El tramo pedido queda fuera del audio. Elegí otro inicio o fin.');
     const duracion = (fin ?? ms) - inicio;
-    if (duracion <= 0 || duracion > MAX_MS) throw new ErrorDeVideo(largo);
+    if (duracion <= 0 || (!completa && duracion > MAX_MS)) throw new ErrorDeVideo(largo);
+    const demasiadoGrande = 'El MP3 supera 25 MB. Elegí un tramo con /audio mp3 5-20.';
+    // 128 kbit/s equivalen a 16 bytes por milisegundo. Verificá también la salida real.
+    if (completa && duracion * 16 > MAX_VIDEO_BYTES) throw new ErrorDeVideo(demasiadoGrande);
     const url = join(carpeta, sticker ? 'sonido.ogg' : mp3 ? 'clip.mp3' : 'clip.m4a');
     const codec = sticker
         ? ['-c:a', 'libopus', '-ar', '48000', '-ac', '1', '-b:a', '64k', '-application', 'audio']
         : ['-c:a', mp3 ? 'libmp3lame' : 'aac', '-b:a', '128k', '-ac', '2'];
-    await ejecutar(ffmpeg, ['-nostdin', '-v', 'error', '-y', ...entrada, '-ss', String(inicio / 1000),
+    // La pista completa se lee hasta el final. Nunca mandar un corte parcial por tamaño.
+    const limites = completa ? ['-fs', String(MAX_VIDEO_BYTES + 1)] : ['-t', String(duracion / 1000)];
+    await ejecutar(ffmpeg, ['-nostdin', '-v', 'error', '-y', ...(completa ? ['-xerror'] : []), ...entrada,
+        ...(completa ? [] : ['-ss', String(inicio / 1000)]),
         '-i', archivo, '-map', '0:a:0', '-vn', '-map_metadata', '-1', '-map_chapters', '-1',
-        '-t', String(duracion / 1000), ...codec, url], config);
+        ...limites, ...codec, url], completa ? { ...config, timeout: 120000 } : config);
+    if (completa) {
+        if ((await stat(url)).size > MAX_VIDEO_BYTES) throw new ErrorDeVideo(demasiadoGrande);
+        const { stdout } = await ejecutar(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', url], config);
+        const salida = Number(JSON.parse(stdout).format?.duration);
+        if (!Number.isFinite(salida) || salida * 1000 + 150 < ms) {
+            throw new ErrorDeVideo('La pista quedó incompleta. Volvé a intentar la descarga.');
+        }
+    }
     if (sticker) return { audioBuffer: await readFile(url), audioMimetype: 'audio/ogg; codecs=opus',
         audioSeconds: Math.ceil(duracion / 1000), duracion };
     return mp3 ? { document: { url }, mimetype: 'audio/mpeg', fileName: 'ZtwoM.mp3' }

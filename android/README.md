@@ -8,6 +8,8 @@ La [alfa 0.1.20](REVISION-0.1.20.md) incorpora fotos con sonido y [audio de hast
 
 ## Vista previa local 0.1.21
 
+Usá `/audio mp3` con un enlace público o al responder a un video para recibir la pista completa como documento de hasta 25 MB. Si indicás un rango como `/audio mp3 04-20`, se entregan solo esos 16 segundos. Los recortes, el M4A y el sonido de los stickers siguen limitados a 45 segundos.
+
 La pantalla de inicio indica si el bot está detenido, conectando, esperando la vinculación o conectado. Cuando está activo, muestra el progreso de los pedidos y permite detener el servicio conservando la sesión. La **Guía de comandos** incluye ejemplos de audio, stickers y control de la cola.
 
 ### Actualizar desde la app

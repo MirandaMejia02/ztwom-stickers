@@ -17,10 +17,11 @@ const ayudaFoto = 'Enviá una foto con /stickersonido 4-20 y el enlace de YouTub
 const formatosAudio = new Map([['audio/mp4', 'mov'], ['audio/x-m4a', 'mov'], ['audio/mpeg', 'mp3'],
     ['audio/ogg', 'ogg'], ['audio/aac', 'aac'], ['audio/wav', 'wav'], ['audio/x-wav', 'wav']]);
 const ayudaPack = 'Respondé a un sticker con /pack agregar. Usá /pack exportar para recibir el ZIP o /pack cancelar para eliminarlo.';
-const ayudaAudio = 'Respondé a un video o pegá el enlace con /audio. Para recortar usá /audio 5-20 (hasta 45 segundos).';
+const ayudaAudio = 'Respondé a un video o pegá el enlace con /audio mp3 para obtener la pista completa. Para recortar usá /audio mp3 5-20 (hasta 45 segundos).';
 export const ayudaExtras = [
     '/estado — conexión y pedidos de este chat.',
-    '/audio [mp3] [5.003-20] — hasta 45 segundos de un video o enlace público. YouTube solo aporta audio.',
+    '/audio mp3 — pista completa como documento MP3 (hasta 25 MB).',
+    '/audio — M4A de hasta 45 segundos. Para recortar usá /audio 5-20 o /audio mp3 5-20.',
     ayudaFoto,
     '/gif — respondé a un sticker animado para recibir el archivo GIF.',
     '/pack agregar, /pack exportar, /pack cancelar — seleccioná stickers para un ZIP de PNG y GIF. Vence en 15 minutos.',
@@ -210,7 +211,7 @@ export function crearExtras({ sock, reaccionar, avisoSubida, pausaSubida, enlace
         }
     }
     function inmediato(extra, chat, autor, estado) {
-        if (extra.comando === 'soloAudio') return 'YouTube solo admite audio de hasta 45 segundos. Usá /audio o adjuntá la foto con /stickersonido y el enlace.';
+        if (extra.comando === 'soloAudio') return 'YouTube solo admite audio. Usá /audio mp3 para la pista completa o /stickersonido 04-20 con una foto y el enlace.';
         if (extra.comando === '/estado') {
             const { total, pausados } = estado();
             return 'Conectado. Pedidos en este chat: ' + total + '. En pausa: ' + pausados + '.' +

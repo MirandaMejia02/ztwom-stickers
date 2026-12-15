@@ -204,7 +204,7 @@ public final class MainActivity extends Screen {
     private void guide() {
         new AlertDialog.Builder(this).setTitle("Guía de comandos")
             .setMessage("Escribí /activar desde la cuenta vinculada en el chat que querés usar.\n\n"
-                + "Audio · hasta 45 segundos\nRespondé a un video o enlace con /audio para obtener M4A. Usá /audio mp3 04-20 para recibir 16 segundos en MP3.\n\n"
+                + "Audio\nRespondé a un video o enlace con /audio mp3 para recibir la pista completa (hasta 25 MB). /audio devuelve M4A de hasta 45 segundos. Para un recorte de 16 segundos usá /audio mp3 04-20.\n\n"
                 + "Foto con sonido\nEscribí /stickersonido 04-20 y el enlace de YouTube en el pie de la foto. También podés responder al audio con una foto y /stickersonido.\n\n"
                 + "Stickers\nRespondé a una foto o video con /sticker. Para convertir un sticker animado en GIF, respondé con /gif.\n\n"
                 + "Cola\n/estado muestra los pedidos. /pausar, /seguir y /detener controlan la cola. Detener el bot desde la app conserva la sesión.")

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { readWebpChunks } from 'wa-sound-sticker/webp';
 import { ffmpeg, ffprobe } from './media.js';
-import { extraerClip, opcionesAudio, youtube } from './clips.js';
+import { extraerClip, filtroYoutube, opcionesAudio, youtube } from './clips.js';
 import { crearProcesador as windows } from './windows/bot.js';
 
 process.env.ZTWOM_ANDROID_MEDIA = '1';
@@ -41,9 +41,18 @@ async function crearVideo(t, segundos) {
     return { archivo, dir };
 }
 
-test('pista larga exige recorte y el resultado MP3 empieza en el tramo válido', async t => {
+test('YouTube solo quita el filtro de duración para MP3 completo y recortes explícitos', () => {
+    assert.equal(filtroYoutube(opcionesAudio(['mp3'])), '!is_live & !is_upcoming');
+    assert.match(filtroYoutube(opcionesAudio([])), /duration <= 45/);
+    assert.match(filtroYoutube({ ...opcionesAudio(['mp3']), sticker: true }), /duration <= 45/);
+    assert.equal(filtroYoutube(opcionesAudio(['mp3','60-70'])), '!is_live & !is_upcoming');
+    assert.throws(() => opcionesAudio(['mp3', '0-45.001']), /45 segundos/);
+});
+
+test('M4A y stickers mantienen el límite y el MP3 con rango empieza en el tramo válido', async t => {
     const { archivo, dir } = await crearVideo(t, 46);
     await assert.rejects(extraerClip(archivo, dir, opcionesAudio([])), /45 segundos/);
+    await assert.rejects(extraerClip(archivo, dir, { ...opcionesAudio(['mp3']), sticker: true }), /45 segundos/);
     await assert.rejects(extraerClip(archivo, dir, opcionesAudio(['44-47'])), /fuera/);
     const mp3 = await extraerClip(archivo, dir, opcionesAudio(['mp3','44.003-45.5']));
     const { stdout } = await ejecutar(ffprobe, ['-v','error','-show_entries','stream=codec_name,duration','-of','json',mp3.document.url]);
@@ -73,6 +82,28 @@ function preparar(crear, opts) {
 }
 
 for (const [nombre, crear] of [['Windows',windows],['Android',android]]) {
+    test(nombre + ' entrega el MP3 completo de más de 45 segundos al pegar enlace y comando', async t => {
+        const { archivo, dir } = await crearVideo(t, 184);
+        const { enviar } = preparar(crear, {
+            async obtenerYoutube(origen, ruta, opciones) {
+                assert.equal(origen, youtube(url).href);
+                assert.deepEqual(opciones, { mp3: true, inicio: 0 });
+                await copyFile(archivo, ruta);
+            },
+        });
+        const dato = await enviar(url + '\n/audio MP3');
+        assert.equal(dato.fileName, 'ZtwoM.mp3');
+        assert.equal(dato.mimetype, 'audio/mpeg');
+        await assert.rejects(access(dato.archivo), { code: 'ENOENT' });
+        const salida = join(dir, 'resultado.mp3');
+        await writeFile(salida, dato.bytes);
+        const { stdout } = await ejecutar(ffprobe, ['-v','error','-show_entries','stream=codec_name,duration','-of','json',salida]);
+        const { streams } = JSON.parse(stdout);
+        assert.equal(streams.length, 1);
+        assert.equal(streams[0].codec_name, 'mp3');
+        assert.ok(Math.abs(Number(streams[0].duration) - 184) < 0.1);
+    });
+
     test(nombre + ' limita YouTube a audio explícito y elimina los temporales', async t => {
         const { archivo } = await crearVideo(t, 2);
         let youtube = 0, videos = 0;
