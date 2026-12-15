@@ -1,4 +1,12 @@
 <resources>
+    <item type="id" name="number" />
+    <style name="Theme.ZtwoM" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B1213</item>
+        <item name="android:colorAccent">#88F4C3</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:statusBarColor">#0B1213</item>
+        <item name="android:navigationBarColor">#0B1213</item>
+    </style>
     <style name="Theme.ZtwoM.Transfer" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

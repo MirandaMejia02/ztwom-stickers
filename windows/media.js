@@ -225,7 +225,9 @@ export async function componerFotoConAudio(foto, audio, formato, salida, maxByte
             ...entradaAudio, '-i', audio, '-map', '0:v:0', '-map', '1:a:0',
             '-vf', "scale='min(iw,1080)':'min(ih,1080)':force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1",
             '-c:v', 'libx264', '-tune', 'stillimage', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-            '-c:a', 'aac', '-b:a', '160k', '-shortest', '-fs', String(maxBytes), '-movflags', '+faststart', salida,
+            // Limitá también el bucle de la foto por la duración medida de la pista.
+            '-c:a', 'aac', '-b:a', '160k', '-shortest', '-t', String(duracion),
+            '-fs', String(maxBytes), '-movflags', '+faststart', salida,
         ], { ...opciones, timeout: 90_000, signal });
         const video = await inspeccionarVideo(salida, signal);
         if (!video.tieneAudio || !Number.isFinite(video.duracion) || video.duracion + 0.15 < duracion ||
