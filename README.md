@@ -4,13 +4,13 @@ Proyecto personal, gratuito y de código abierto. Exporta stickers que aparecen 
 
 ## Seguridad y privacidad
 
-[Qué datos maneja el bot](PRIVACY.md) · [Reportar un problema en privado](SECURITY.md) · [Verificar el APK](android/README.md#verificar-la-descarga) · [Huellas SHA-256](SHA256SUMS) · [Resultados y pruebas pendientes](android/REVISION-0.1.20.md)
+[Qué datos maneja el bot](PRIVACY.md) · [Reportar un problema en privado](SECURITY.md) · [Verificar el APK](android/README.md#verificar-la-descarga) · [Huellas SHA-256](SHA256SUMS) · [Resultados y pruebas pendientes](android/REVISION-0.1.21.md)
 
 La sesión se guarda donde ejecutás el bot. Vinculalo en un equipo de confianza. El proceso puede recibir mensajes de la cuenta antes de filtrar los chats activados. Detenerlo conserva la vinculación.
 
-**[Descargar Android 0.1.20 alfa para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.20-alpha).** Si usás una alfa firmada desde la 0.1.16, detené el bot e instalá el APK encima para conservar tus datos.
+**[Descargar Android 0.1.21 alfa para ARM64](https://github.com/MirandaMejia02/ztwom-stickers/releases/tag/v0.1.21-alpha).** Si usás una alfa firmada desde la 0.1.16, detené el bot e instalá el APK encima para conservar tus datos.
 
-La alfa 0.1.20 permite combinar una foto con hasta 45 segundos de audio, convertir stickers animados en GIF y exportar paquetes. También incluye [controles de cola y progreso en Android](android/README.md#cola-de-pedidos).
+En Windows y Android, `/audio mp3` sin rango convierte la pista completa. La alfa 0.1.21 para Android estrena la pantalla de inicio, la guía de comandos y las [actualizaciones desde GitHub](android/README.md#actualizar-desde-la-app). Desde la 0.1.20 hay que instalar esta actualización manualmente.
 
 **Cambio de firma en Android 0.1.16-alpha.** Si venís de una alfa con firma de depuración, primero detené ZtwoM y cerrá su sesión desde WhatsApp. Desinstalá la versión anterior, instalá la nueva y volvé a vincular y activar tus chats. La desinstalación borra los datos locales de ZtwoM.
 
@@ -18,7 +18,7 @@ La alfa 0.1.20 permite combinar una foto con hasta 45 segundos de audio, convert
 
 En un chat activo, usá `/estado` para ver el total de pedidos de ese chat y cuántos están en pausa. La consulta necesita que el bot tenga conexión.
 
-- Respondé a un video de WhatsApp, a un documento MP4 o a un enlace público con `/audio`. También podés poner el comando en el pie del video o junto al enlace. Desde la vista previa 0.1.21, **`/audio mp3` sin rango** devuelve la pista completa como documento MP3 de 128 kbps para editarla aparte. Podés pegar el enlace antes o después del comando. El archivo de entrada y el MP3 deben respetar el límite de 25 MB. Si el MP3 lo supera, se rechaza en vez de enviarlo cortado. `/audio` sin `mp3` sigue limitado a 45 segundos en M4A. Los rangos explícitos también admiten hasta 45 segundos. Se necesita una fuente explícita para cada pedido.
+- Respondé a un video de WhatsApp, a un documento MP4 o a un enlace público con `/audio`. También podés poner el comando en el pie del video o junto al enlace. Desde la alfa 0.1.21, **`/audio mp3` sin rango** devuelve la pista completa como documento MP3 de 128 kbps para editarla aparte. Podés pegar el enlace antes o después del comando. El archivo de entrada y el MP3 deben respetar el límite de 25 MB. Si el MP3 lo supera, se rechaza en vez de enviarlo cortado. `/audio` sin `mp3` sigue limitado a 45 segundos en M4A. Los rangos explícitos también admiten hasta 45 segundos. Se necesita una fuente explícita para cada pedido.
 - `/audio 5-20` devuelve un fragmento en M4A. `/audio mp3 0:00.003-0:10` devuelve un documento MP3 desde el milisegundo 3 hasta el segundo 10. Se admiten hasta tres decimales. El códec puede añadir unos milisegundos de relleno.
 - Se aceptan TikTok, Instagram, X y Facebook, además de enlaces HTTPS de YouTube a videos individuales, Shorts y youtu.be. YouTube aporta únicamente audio, tanto para `/audio` como para una foto con `/stickersonido`. Se excluyen listas y transmisiones en vivo. Al indicar un tramo de YouTube, el bot lee la pista en secuencia, escribe en disco solo el audio seleccionado y corta el flujo al terminar. El tráfico de red puede incluir audio anterior al inicio y datos adelantados. El límite de entrada es de 25 MB. Usá material propio o autorizado.
 - Para crear una foto con sonido, adjuntá la imagen y escribí `/stickersonido 04-20` seguido del enlace de YouTube en el pie. También podés responder a la foto con ese mismo texto. Se envía un sticker con la foto completa y 16 segundos de sonido. Podés usar `1:05-1:25` o `4.003-20`. El máximo por pedido es de 45 segundos.
