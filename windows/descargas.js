@@ -1,3 +1,4 @@
+import { descargarPin, enlacePinterest } from './pinterest.js';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
@@ -198,10 +199,11 @@ export async function descargarEnlaceVideo(enlace, archivo, {
     const urlX = enlaceX(enlace);
     const urlInstagram = enlaceInstagram(enlace);
     const urlFacebook = enlaceFacebook(enlace);
-    const urlDirecta = urlX ?? urlInstagram ?? urlFacebook;
+    const urlPinterest = enlacePinterest(enlace);
+    const urlDirecta = urlX ?? urlInstagram ?? urlFacebook ?? urlPinterest;
     const urlTikTok = urlDirecta ? null : enlaceTikTok(enlace);
     if (!urlDirecta && !urlTikTok) {
-        throw new ErrorDeVideo('Pegá un enlace público a un video de TikTok, X, Instagram o Facebook.');
+        throw new ErrorDeVideo('Pegá un enlace público a un video de TikTok, X, Instagram, Facebook o Pinterest.');
     }
 
     const cancelar = new AbortController();
@@ -213,27 +215,28 @@ export async function descargarEnlaceVideo(enlace, archivo, {
     const seEnviaComoArchivo = paraEnviar || original || Boolean(urlDirecta);
     const formatoConAudio = `b${filtros}/bv${filtros}`;
     const audio = `ba[ext=m4a][protocol=https][filesize<=?${maxBytes}]`;
-    const formato = urlInstagram
+    const formato = urlPinterest ? 'bv[ext=mp4]+ba/b[ext=mp4]/bv[ext=mp4]' : urlInstagram
         ? `bv*${filtros}+${audio}/${formatoConAudio}`
         : urlFacebook ? `bv${filtros}+${audio}/${formatoConAudio}`
             : (seEnviaComoArchivo ? formatoConAudio : `${sinSonido ? 'bv*' : 'b'}${filtros}`);
     const orden = original ? ['-S', 'res,fps,quality,br'] : (paraEnviar ? ['-S', 'vcodec:h264,acodec:aac'] : []);
     // Un MP4 fragmentado se puede escribir en stdout y limitar por bytes antes de empaquetarlo para WhatsApp.
-    const usaFFmpeg = Boolean(urlInstagram || urlFacebook);
-    const compatibleWhatsApp = Boolean(urlFacebook && paraEnviar && !original);
+    const usaFFmpeg = Boolean(urlInstagram || urlFacebook || urlPinterest);
+    const compatibleWhatsApp = Boolean((urlFacebook || urlPinterest) && paraEnviar && !original);
     const opcionesFFmpeg = usaFFmpeg ? [
         '--ffmpeg-location', ffmpeg, '--merge-output-format', 'mp4', '--downloader', 'ffmpeg',
         '--downloader-args', 'ffmpeg_i:-rw_timeout 12000000',
         '--downloader-args', 'ffmpeg_o:-f mp4 -movflags +frag_keyframe+empty_moov+default_base_moof',
     ] : [];
-    const nombreExtractor = urlFacebook ? '^facebook$' : urlInstagram ? 'Instagram' : urlX ? 'Twitter' : 'TikTok';
+    const nombreExtractor = urlPinterest ? '^Pinterest$' : urlFacebook ? '^facebook$' : urlInstagram ? 'Instagram' : urlX ? 'Twitter' : 'TikTok';
     const descarga = usaFFmpeg ? `${archivo}.fragmentado.mp4` : archivo;
     const audioRequerido = sinSonido || seEnviaComoArchivo ? '' : ' con audio';
     const consejo = paraEnviar && !original
         ? 'Para un video pesado, probá /descargar original.'
         : 'Probá con otro enlace público.';
     const fuente = urlFacebook ? 'de Facebook' : urlX ? 'de X' : 'sin marca de TikTok';
-    const falloDescarga = urlInstagram ? falloInstagram
+    const falloDescarga = urlPinterest ? 'No pude obtener ese pin. Verificá que sea público y tenga una imagen, GIF o video disponible.'
+        : urlInstagram ? falloInstagram
         : `No pude obtener un MP4 ${fuente}${audioRequerido} de hasta ${original ? '2 GB' : '25 MB'}. ${consejo}`;
     const aviso = original ? 'El video supera los 2 GB que WhatsApp admite como documento.'
         : (paraEnviar ? 'El video supera los 25 MB. Probá /descargar original.' : AVISO_VIDEO_PESADO);
@@ -242,8 +245,14 @@ export async function descargarEnlaceVideo(enlace, archivo, {
     let cerrado;
     let guardado;
     try {
-        const url = urlFacebook ? await resolverFacebook(urlFacebook, signal)
-            : urlDirecta ?? await resolverTikTok(urlTikTok, signal);
+        let pin;
+        if (urlPinterest) {
+            const resultado = await descargarPin(urlPinterest, archivo, signal, maxBytes, aviso);
+            if (!resultado.pin) return resultado;
+            pin = resultado.pin;
+        }
+        const url = pin ?? (urlFacebook ? await resolverFacebook(urlFacebook, signal)
+            : urlDirecta ?? await resolverTikTok(urlTikTok, signal));
         if (admiteFoto && url.pathname.startsWith('/p/')) {
             datosPublicos = await mkdtemp(join(dirname(resolve(archivo)), 'ig-metadatos-'));
         }
@@ -255,7 +264,7 @@ export async function descargarEnlaceVideo(enlace, archivo, {
             ...(datosPublicos ? ['--write-pages'] : []),
             '--socket-timeout', '12', '--retries', '0', '--max-filesize', String(maxBytes),
             ...orden, ...opcionesFFmpeg,
-            '-f', urlDirecta && sinSonido && !paraEnviar && !original ? `bv*${filtros}` : formato,
+            '-f', !urlPinterest && urlDirecta && sinSonido && !paraEnviar && !original ? `bv*${filtros}` : formato,
             '-o', '-', '--', url.href,
         ], { cwd: datosPublicos, windowsHide: true, stdio: ['ignore', 'pipe', usaFFmpeg ? 'pipe' : 'ignore'] });
         // yt-dlp puede lanzar su propio FFmpeg. Detener únicamente el árbol de este pedido.
@@ -277,6 +286,12 @@ export async function descargarEnlaceVideo(enlace, archivo, {
         if (codigo !== 0 || (await stat(descarga)).size === 0) {
             if (admiteFoto && instagramSinVideo.test(diagnostico)) {
                 return await descargarFotoInstagram(urlInstagram, dirname(archivo), signal, datosPublicos);
+            }
+            if (urlPinterest && /HTTP Error 429|too many requests/i.test(diagnostico)) {
+                throw new ErrorDeVideo('Pinterest limitó las solicitudes. Esperá unos minutos antes de reintentar.');
+            }
+            if (urlPinterest && /HTTP Error 403|forbidden|login required|private pin/i.test(diagnostico)) {
+                throw new ErrorDeVideo('Pinterest rechazó la descarga. Si el pin es público, esperá un rato o enviá el archivo al chat.');
             }
             if (urlFacebook && /requires authentication|login required|age.restricted|private video/i.test(diagnostico)) {
                 throw new ErrorDeVideo('Facebook restringe ese video. Probá con uno que se pueda ver sin iniciar sesión.');

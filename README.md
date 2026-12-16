@@ -89,6 +89,27 @@ Para convertir un ZIP que ya mandaste a un chat habilitado, respondé al documen
 3. Desde el número administrador, enviá `/activar` en el grupo de prueba. La cuenta del bot también puede usar estos comandos si es la misma cuenta configurada como administradora.
 4. Respondé a un video con `/stickersonido` o poné el comando en el pie del video. Por defecto toma hasta 45 segundos desde el comienzo. Para empezar en el segundo 20, usá `/stickersonido 0:20`. El bot reacciona con ⌛️ al mensaje del comando y cambia la reacción a ✅ después de enviar el sticker. En un cliente compatible, el sticker recibido muestra un altavoz y reproduce el audio al pulsarlo.
 
+### Pinterest y álbumes de WhatsApp en Windows
+
+Podés usar estas funciones en un grupo activado, en el chat con vos mismo de la cuenta vinculada o en el chat del administrador con el bot.
+
+**Pinterest.** Pegá el enlace público de un pin (`pin.it` o `pinterest.com/pin/…`) junto al comando, en cualquier orden, o respondé al enlace. El enlace solo no inicia una descarga. Usá contenido propio o autorizado.
+
+| Comando | Resultado |
+| --- | --- |
+| `/descargar` | Foto, GIF como documento o video del pin |
+| `/descargar original` | Archivo como documento |
+| `/sticker` | Sticker fijo o animado sin sonido |
+| `/stickersonido` | Sticker con audio si lo hay. Acepta opciones como `/stickersonido 0:04-0:20` |
+| `/gif` | GIF original o conversión de hasta 45 segundos del video, sin audio |
+| `/audio mp3` | MP3 de un video con audio |
+
+Si la página del pin pide iniciar sesión o no incluye el archivo, ZtwoM consulta el visor público de Pinterest con el identificador del pin. Solo toma contenido de ese pin. No requiere tu sesión del navegador ni servicios externos de descarga. Si Pinterest restringe el acceso o el contenido no está disponible públicamente, la descarga puede fallar. Podés enviar al chat un archivo que ya tengas y responderle con el comando de conversión.
+
+**Álbum de fotos.** Con el bot conectado, enviá hasta 100 fotos ya recortadas en un mismo álbum. Esperá a que termine de enviarse y respondé al álbum o a una de sus fotos con `/lotesticker` dentro de los 15 minutos siguientes. Usá el mismo chat y la misma cuenta que envió el álbum. Si WhatsApp no identifica el álbum o reiniciaste el bot, volvé a mandar las fotos juntas. Las fotos sueltas y las de una sola vista quedan fuera.
+
+El bot avisa que las fotos deben estar recortadas y envía los stickers de uno en uno. Espera dos segundos entre envíos y descansa 30 segundos cada 30 stickers si quedan fotos. Por ejemplo, con 39 fotos hace una tanda de 30 y otra de 9. Podés consultar `/estado`, usar `/pausar` y `/seguir`, o cancelar con `/detener`. El bot procesa un solo lote a la vez, incluido el de `/importarstickers`.
+
 ### Fotos y animaciones sin sonido en Windows
 
 En un grupo activado, elegí **Responder** sobre una foto normal de WhatsApp y escribí `/sticker`. El bot devuelve la imagen completa como sticker de 512 × 512, sin borde visible. Si escribís `/stickersonido` al responder a la foto, también devuelve el sticker mudo. El bot solo descarga la foto citada para convertirla y elimina su copia temporal al terminar. Ignora las fotos de una sola vista. No convierte fotos automáticamente.
