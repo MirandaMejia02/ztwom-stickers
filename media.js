@@ -233,9 +233,10 @@ export async function prepararVideoParaWhatsApp(archivo, signal) {
 
 export async function convertirVideo(input, directorio, inicioSegundos = 0, {
     original = false, loop = false, repetir = false, maxima = false, finSegundos, audioConAnimacion = false,
-    sinSonido = false, perfilMovil = false, signal, segundosCiclo = SEGUNDOS_ANIMACION_LOOP,
+    sinSonido = false, admitirAnimacionMuda = false, perfilMovil = false, signal, segundosCiclo = SEGUNDOS_ANIMACION_LOOP,
 } = {}) {
     const { video, tieneAudio, duracion } = await inspeccionarVideo(input, signal);
+    if (admitirAnimacionMuda && !tieneAudio) sinSonido = true;
     if (!sinSonido && !tieneAudio) {
         throw new ErrorDeVideo('Ese video no tiene una pista de audio. Podés usar /sticker para convertirlo sin sonido.');
     }

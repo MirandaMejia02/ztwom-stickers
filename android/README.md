@@ -6,6 +6,14 @@ Antes de vincular tu cuenta, leé las [normas de uso responsable](../README.md#u
 
 Consultá los [resultados y pruebas pendientes](REVISION-0.1.21.md) y los [comandos de audio, GIF y paquetes](../README.md#audio-gif-y-paquetes-para-tiktok).
 
+## Android 0.1.22 alfa en desarrollo
+
+Estas funciones requieren una compilación de la 0.1.22. El APK publicado de la 0.1.21 sigue disponible más abajo.
+
+- **Pinterest.** Usá `/descargar`, `/descargar original`, `/sticker`, `/stickersonido`, `/gif` o `/audio mp3` junto a un enlace público de `pin.it` o `pinterest.com/pin/…`, o respondé al enlace. Si la página no ofrece el archivo, el bot consulta el visor público de Pinterest sin usar tu sesión. Un pin sin audio puede producir un sticker mudo. Un GIF se descarga como documento.
+- **Álbum de WhatsApp.** Activá el chat con `/activar`, esperá a que el bot esté conectado y enviá hasta 100 fotos ya recortadas en un álbum. Respondé al álbum o a una de tus fotos con `/lotesticker` en los próximos 15 minutos. Se admite el chat propio, privado o de grupo. Solo el autor puede pedir la conversión de sus fotos.
+- El bot envía un sticker por vez con dos segundos de espera y descansa 30 segundos cada 30 si quedan fotos. Con 39 fotos hace una tanda de 30 y otra de 9. Usá `/estado` para ver el progreso y `/pausar`, `/seguir` o `/detener` para controlar el pedido. Si el bot se desconecta, puede ser necesario reenviar el álbum.
+
 ## Novedades de la alfa 0.1.21
 
 Usá `/audio mp3` con un enlace público o al responder a un video para recibir la pista completa como documento de hasta 25 MB. Si indicás un rango como `/audio mp3 04-20`, se entregan solo esos 16 segundos. Los recortes, el M4A y el sonido de los stickers siguen limitados a 45 segundos.
@@ -64,7 +72,7 @@ En el primer arranque después de instalar o actualizar, ZtwoM prepara el motor 
 
 ## Usar enlaces públicos
 
-Pegá un enlace a un video público de TikTok, Instagram, X o Facebook y escribí el comando en la línea de abajo. También podés responder al enlace con el comando. `/descargar` envía el MP4 completo hasta 25 MB, `/sticker` crea un sticker mudo y `/stickersonido` conserva la pista de audio disponible. Para Facebook se admiten enlaces de videos, Reels y enlaces cortos de video.
+Pegá un enlace a un video público de TikTok, Instagram, X, Facebook o Pinterest y escribí el comando en la línea de abajo. También podés responder al enlace con el comando. `/descargar` envía el MP4 completo hasta 25 MB, `/sticker` crea un sticker mudo y `/stickersonido` conserva la pista de audio disponible. Para Facebook se admiten enlaces de videos, Reels y enlaces cortos de video.
 
 Con `/stickersonido repetir ciclo=7` podés repetir siete segundos de imagen mientras el audio sigue de corrido. Incluí el enlace junto al comando, respondé al enlace o adjuntá el video.
 

@@ -28,7 +28,7 @@ SYSTEM = {
     "libOpenSLES.so", "libaaudio.so", "libmediandk.so", "libEGL.so", "libGLESv2.so",
 }
 BOT = (
-    "bot.js", "clips.js", "extras.js", "packs.js", "extension/zip.js", "cola.js", "cola-movil.js", "subidas.js", "reconexion.js", "descargas.js", "envio-sticker.js", "grupos.js", "index.js",
+    "bot.js", "albumes.js", "pinterest.js", "clips.js", "extras.js", "packs.js", "extension/zip.js", "cola.js", "cola-movil.js", "subidas.js", "reconexion.js", "descargas.js", "envio-sticker.js", "grupos.js", "index.js",
     "lotes-stickers.js", "media.js", "opciones-sticker.js", "package.json", "sesion.js", "privacidad.js", "LICENSE",
 )
 

@@ -20,7 +20,7 @@ En un chat activo, usá `/estado` para ver el total de pedidos de ese chat y cu�
 
 - Respondé a un video de WhatsApp, a un documento MP4 o a un enlace público con `/audio`. También podés poner el comando en el pie del video o junto al enlace. Desde la alfa 0.1.21, **`/audio mp3` sin rango** devuelve la pista completa como documento MP3 de 128 kbps para editarla aparte. Podés pegar el enlace antes o después del comando. El archivo de entrada y el MP3 deben respetar el límite de 25 MB. Si el MP3 lo supera, se rechaza en vez de enviarlo cortado. `/audio` sin `mp3` sigue limitado a 45 segundos en M4A. Los rangos explícitos también admiten hasta 45 segundos. Se necesita una fuente explícita para cada pedido.
 - `/audio 5-20` devuelve un fragmento en M4A. `/audio mp3 0:00.003-0:10` devuelve un documento MP3 desde el milisegundo 3 hasta el segundo 10. Se admiten hasta tres decimales. El códec puede añadir unos milisegundos de relleno.
-- Se aceptan TikTok, Instagram, X y Facebook, además de enlaces HTTPS de YouTube a videos individuales, Shorts y youtu.be. YouTube aporta únicamente audio, tanto para `/audio` como para una foto con `/stickersonido`. Se excluyen listas y transmisiones en vivo. Al indicar un tramo de YouTube, el bot lee la pista en secuencia, escribe en disco solo el audio seleccionado y corta el flujo al terminar. El tráfico de red puede incluir audio anterior al inicio y datos adelantados. El límite de entrada es de 25 MB. Usá material propio o autorizado.
+- Se aceptan TikTok, Instagram, X, Facebook y Pinterest, además de enlaces HTTPS de YouTube a videos individuales, Shorts y youtu.be. YouTube aporta únicamente audio, tanto para `/audio` como para una foto con `/stickersonido`. Se excluyen listas y transmisiones en vivo. Al indicar un tramo de YouTube, el bot lee la pista en secuencia, escribe en disco solo el audio seleccionado y corta el flujo al terminar. El tráfico de red puede incluir audio anterior al inicio y datos adelantados. El límite de entrada es de 25 MB. Usá material propio o autorizado.
 - Para crear una foto con sonido, adjuntá la imagen y escribí `/stickersonido 04-20` seguido del enlace de YouTube en el pie. También podés responder a la foto con ese mismo texto. Se envía un sticker con la foto completa y 16 segundos de sonido. Podés usar `1:05-1:25` o `4.003-20`. El máximo por pedido es de 45 segundos.
 - Para escuchar antes el tramo, pedí `/audio 04-20` con el enlace. Después respondé al audio con una foto y escribí `/stickersonido` en el pie. La foto debe ser JPG, PNG o WebP fija. El bot usa la pista citada, sin buscar el último audio del chat.
 - Respondé a un sticker animado con `/gif` para recibir un GIF en bucle como documento, sin sonido.
@@ -42,7 +42,7 @@ Instalá y usá ZtwoM bajo tu propia responsabilidad. Cada usuario responde por 
 - La extensión 1.2.1 para Brave, Chrome y Edge permite seleccionar stickers de TikTok y descargar el ZIP o adjuntarlo en WhatsApp Web.
 - `/importarstickers` convierte ese ZIP en stickers de WhatsApp. Mantiene los fijos y las animaciones mudas y omite duplicados.
 - `/sticker` y `/stickersonido` convierten videos en stickers con o sin sonido. Admiten recortes y modos de calidad y bucle.
-- `/descargar` y `/descargar original` recuperan videos desde enlaces públicos compatibles de TikTok, X, Instagram o Facebook.
+- `/descargar` y `/descargar original` recuperan videos desde enlaces públicos compatibles de TikTok, X, Instagram, Facebook o Pinterest.
 - `/activar`, `/desactivar` y `/auto` permiten al administrador elegir dónde y cuándo responde el bot. `/ayuda` muestra los comandos del grupo.
 
 La conversión de video admite tramos de hasta 45 segundos. Los tramos cortos y los bucles pueden llegar a 30 fotogramas por segundo, según el video y el tamaño. El modo `máxima` toma hasta seis segundos con el encuadre completo.
@@ -88,6 +88,29 @@ Para convertir un ZIP que ya mandaste a un chat habilitado, respondé al documen
 2. Escaneá el QR desde WhatsApp → Dispositivos vinculados con la cuenta que usará el bot.
 3. Desde el número administrador, enviá `/activar` en el grupo de prueba. La cuenta del bot también puede usar estos comandos si es la misma cuenta configurada como administradora.
 4. Respondé a un video con `/stickersonido` o poné el comando en el pie del video. Por defecto toma hasta 45 segundos desde el comienzo. Para empezar en el segundo 20, usá `/stickersonido 0:20`. El bot reacciona con ⌛️ al mensaje del comando y cambia la reacción a ✅ después de enviar el sticker. En un cliente compatible, el sticker recibido muestra un altavoz y reproduce el audio al pulsarlo.
+
+### Pinterest y álbumes de WhatsApp
+
+En Windows podés usar estas funciones en un grupo activado, en el chat con vos mismo de la cuenta vinculada o en el chat del administrador con el bot.
+
+En Android están incluidas en el código de la **0.1.22 alfa en desarrollo**. La descarga publicada de la 0.1.21 todavía no las incluye. Desde la cuenta vinculada, escribí `/activar` en el chat propio, privado o grupo que querés usar. Se mantiene el máximo de dos chats activos y una conversión a la vez.
+
+**Pinterest.** Pegá el enlace público de un pin (`pin.it` o `pinterest.com/pin/…`) junto al comando, en cualquier orden, o respondé al enlace. El enlace solo no inicia una descarga. Usá contenido propio o autorizado.
+
+| Comando | Resultado |
+| --- | --- |
+| `/descargar` | Foto, GIF como documento o video del pin |
+| `/descargar original` | Archivo como documento |
+| `/sticker` | Sticker fijo o animado sin sonido |
+| `/stickersonido` | Sticker con audio si lo hay. Acepta opciones como `/stickersonido 0:04-0:20` |
+| `/gif` | GIF original o conversión de hasta 45 segundos del video, sin audio |
+| `/audio mp3` | MP3 de un video con audio |
+
+Si la página del pin pide iniciar sesión o no incluye el archivo, ZtwoM consulta el visor público de Pinterest con el identificador del pin. Solo toma contenido de ese pin. No requiere tu sesión del navegador ni servicios externos de descarga. Si Pinterest restringe el acceso o el contenido no está disponible públicamente, la descarga puede fallar. Podés enviar al chat un archivo que ya tengas y responderle con el comando de conversión.
+
+**Álbum de fotos.** Con el bot conectado, enviá hasta 100 fotos ya recortadas en un mismo álbum. Esperá a que termine de enviarse y respondé al álbum o a una de sus fotos con `/lotesticker` dentro de los 15 minutos siguientes. Usá el mismo chat y la misma cuenta que envió el álbum. Si WhatsApp no identifica el álbum o reiniciaste el bot, volvé a mandar las fotos juntas. Las fotos sueltas y las de una sola vista quedan fuera.
+
+El bot avisa que las fotos deben estar recortadas y envía los stickers de uno en uno. Espera dos segundos entre envíos y descansa 30 segundos cada 30 stickers si quedan fotos. Por ejemplo, con 39 fotos hace una tanda de 30 y otra de 9. Podés consultar `/estado`, usar `/pausar` y `/seguir`, o cancelar con `/detener`. El bot procesa un solo lote a la vez, incluido el de `/importarstickers`.
 
 ### Fotos y animaciones sin sonido en Windows
 

@@ -26,7 +26,7 @@ import java.util.zip.ZipInputStream;
 public final class BotService extends Service {
     static final String STOP = "io.github.mirandamejia02.ztwom.STOP";
     private static final String CHANNEL = "ztwom-bot";
-    private static final String RUNTIME_MARKER = ".preparado-021-mp3";
+    private static final String RUNTIME_MARKER = ".preparado-022-pinterest-album";
     private static final int NOTIFICATION_ID = 1;
     record State(String message, String code, boolean running, boolean connected) {}
     static volatile State state = new State("Detenido", "", false, false);
@@ -201,6 +201,8 @@ public final class BotService extends Service {
                 case "pausa" -> "Cola pausada. Usá /seguir para reanudar.";
                 case "espera" -> "Procesando. Hay otro pedido en espera.";
                 case "reanudando" -> "Reanudando la cola…";
+                case "album" -> "Preparando stickers del álbum…";
+                case "error de album" -> "Conectado. Se interrumpió el lote de fotos.";
                 case "zip" -> "Descargando ZIP…";
                 case "error de zip" -> "Conectado. Se interrumpió la importación.";
                 case "error de subida" -> "Conectado. Subida fallida. Revisá el aviso en el chat.";
