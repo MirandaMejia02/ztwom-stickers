@@ -17,8 +17,8 @@ android {
         testInstrumentationRunner = 'io.github.mirandamejia02.ztwom.UpdateTests'
         minSdk = 26
         targetSdk = 36
-        versionCode 22
-        versionName '0.1.21-alpha'
+        versionCode 23
+        versionName '0.1.22-alpha'
         ndk.abiFilters.addAll(abis)
     }
 

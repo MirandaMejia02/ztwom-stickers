@@ -1,5 +1,5 @@
-import { crearAlbumes, enviarAlbum } from './albumes.js';
-import { enlacePinterest, gifPinterest } from './pinterest.js';
+import { crearAlbumes, enviarAlbum } from '../albumes.js';
+import { enlacePinterest, gifPinterest } from '../pinterest.js';
 import { ayudaExtras, crearExtras, leerExtra } from '../extras.js';
 import { avisoSubida, falloSubida } from '../subidas.js';
 import { crearEnlacesRecientes } from '../privacidad.js';
@@ -140,7 +140,7 @@ export function crearProcesador(sock, {
     adminJid, chats, gruposPath, sinAuto = new Set(), descargar = descargarVideo, descargarFoto = descargarImagen,
     descargarEnlace = descargarEnlaceVideo, pausaSubida = () => undefined,
     bajarAdjunto, enviarConSonido, bajarSticker, obtenerYoutube, descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
-    pausaAlbum, convertirFotoAlbum,
+    pausaAlbum, convertirFotoAlbum = convertirStickerImportado,
     pausarEntreTandas = signal => esperar(PAUSA_ENTRE_TANDAS_MS, undefined, { signal }),
 }) {
     const enlacesRecientes = crearEnlacesRecientes();

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { crearProcesador } from './bot.js';
-import { descargarPin, enlacePinterest, medioPinterest } from './pinterest.js';
+import { descargarPin, enlacePinterest, medioPinterest } from '../pinterest.js';
 import { ffmpeg } from './media.js';
 
 const grupo = '123456789123456@g.us';

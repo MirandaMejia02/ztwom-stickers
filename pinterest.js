@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { open, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { ErrorDeVideo, ffmpeg, guardarVideo, MAX_SEGUNDOS, MAX_VIDEO_BYTES } from '../media.js';
+import { ErrorDeVideo, ffmpeg, guardarVideo, MAX_SEGUNDOS, MAX_VIDEO_BYTES } from './media.js';
 
 const ejecutar = promisify(execFile);
 const dominio = /^(?:[a-z]{2}|www|m)\.pinterest\.(?:com|es|de|fr|it|ca|pt|cl|co\.uk|com\.mx|com\.ar|com\.au|com\.br)$/;

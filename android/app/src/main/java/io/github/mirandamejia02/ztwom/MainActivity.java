@@ -207,6 +207,8 @@ public final class MainActivity extends Screen {
                 + "Audio\nRespondé a un video o enlace con /audio mp3 para recibir la pista completa (hasta 25 MB). /audio devuelve M4A de hasta 45 segundos. Para un recorte de 16 segundos usá /audio mp3 04-20.\n\n"
                 + "Foto con sonido\nEscribí /stickersonido 04-20 y el enlace de YouTube en el pie de la foto. También podés responder al audio con una foto y /stickersonido.\n\n"
                 + "Stickers\nRespondé a una foto o video con /sticker. Para convertir un sticker animado en GIF, respondé con /gif.\n\n"
+                + "Álbumes\nEnviá hasta 100 fotos recortadas con el bot conectado. Respondé a tu álbum o a una foto del lote con /lotesticker en los próximos 15 minutos. Hay una pausa de 30 segundos cada 30 stickers.\n\n"
+                + "Pinterest\nPegá un pin público junto a /descargar, /descargar original, /sticker, /stickersonido, /gif o /audio mp3. También podés responder al enlace.\n\n"
                 + "Cola\n/estado muestra los pedidos. /pausar, /seguir y /detener controlan la cola. Detener el bot desde la app conserva la sesión.")
             .setPositiveButton("Entendido", null).show();
     }
@@ -215,7 +217,7 @@ public final class MainActivity extends Screen {
         new AlertDialog.Builder(this)
             .setTitle("Qué pasa con tus datos")
             .setMessage("ZtwoM usa Baileys, una conexión no oficial. La sesión vinculada puede recibir mensajes antes de que el bot filtre los chats activados.\n\n"
-                + "El número, las claves de sesión y los chats activados se guardan en este teléfono. Las conversiones usan archivos temporales. Los enlaces recientes se recuerdan hasta 15 minutos.\n\n"
+                + "El número, las claves de sesión y los chats activados se guardan en este teléfono. Las conversiones usan archivos temporales. Los enlaces y las referencias de álbumes se recuerdan en memoria hasta 15 minutos. Las fotos del lote se descargan solo cuando su autor lo pide.\n\n"
                 + "Los mensajes se envían por WhatsApp. Al descargar enlaces, tu teléfono contacta a las plataformas y sus servidores de contenido. Los demás participantes del chat ven el resultado.\n\n"
                 + "Si buscás actualizaciones, se consulta GitHub sin enviar tu número ni los chats. Podés desactivar la búsqueda automática en Actualizaciones.\n\n"
                 + "Para quitar el acceso, cerrá la sesión desde WhatsApp → Dispositivos vinculados. Después, para quitar los datos locales de todas las cuentas, borrá el almacenamiento de ZtwoM en Ajustes. Eso requiere volver a vincular.")

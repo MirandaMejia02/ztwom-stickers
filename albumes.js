@@ -2,13 +2,25 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
-import { convertirStickerImportado, ErrorDeVideo } from './media.js';
+import { ErrorDeVideo } from './media.js';
 
 const VIGENCIA = 15 * 60_000;
 const MAX_FOTOS = 100;
 const TANDA = 30;
 const AYUDA = 'Enviá las fotos ya recortadas en un solo álbum y respondé al álbum o a una de sus fotos con /lotesticker. El bot debe estar conectado al recibirlas.';
 const formatos = new Map([['image/jpeg', '.jpg'], ['image/png', '.png'], ['image/webp', '.webp'], ['image/gif', '.gif']]);
+
+function asociacionAlbum(message, contenido) {
+    const asociacion = message?.messageContextInfo?.messageAssociation ??
+        message?.ephemeralMessage?.message?.messageContextInfo?.messageAssociation ??
+        contenido?.messageContextInfo?.messageAssociation;
+    if ([1, 'MEDIA_ALBUM'].includes(asociacion?.associationType)) return asociacion;
+}
+
+export function esParteDeAlbum({ key, message }, contenido) {
+    return Boolean(!key?.isViewOnce && (contenido?.albumMessage ||
+        (contenido?.imageMessage && !contenido.imageMessage.viewOnce && asociacionAlbum(message, contenido)?.parentMessageKey?.id)));
+}
 
 // Solo referencias de descarga de álbumes identificados por WhatsApp. No guardar fotos ni miniaturas.
 export function crearAlbumes() {
@@ -20,17 +32,14 @@ export function crearAlbumes() {
     function limpiar(chat) {
         for (const [clave, a] of albumes) if (!chat || a.chat === chat) borrar(clave);
     }
-    function registrar({ key, message }, contenido, autores) {
+    function registrar({ key, message }, contenido, autores, chat = key.remoteJid) {
         if (!key?.id || key.isViewOnce || !autores.length || !contenido) return;
         const cabecera = contenido.albumMessage;
         const foto = contenido.imageMessage;
-        const asociacion = message.messageContextInfo?.messageAssociation ??
-            message.ephemeralMessage?.message?.messageContextInfo?.messageAssociation ??
-            contenido.messageContextInfo?.messageAssociation;
+        const asociacion = asociacionAlbum(message, contenido);
         const padre = asociacion?.parentMessageKey;
-        const chat = key.remoteJid;
-        if (!cabecera && (!foto || foto.viewOnce || ![1, 'MEDIA_ALBUM'].includes(asociacion?.associationType) ||
-            !padre?.id || (padre.remoteJid && padre.remoteJid !== chat))) return;
+        if (!cabecera && (!foto || foto.viewOnce ||
+            !padre?.id || (padre.remoteJid && padre.remoteJid !== key.remoteJid && padre.remoteJid !== chat))) return;
         const id = cabecera ? key.id : padre.id;
         const clave = JSON.stringify([chat, id]);
         let a = albumes.get(clave);
@@ -71,7 +80,7 @@ export function crearAlbumes() {
 }
 
 export async function enviarAlbum({ fotos, pedido, responder, enviar, descargar, comprobar, progreso,
-    convertir = convertirStickerImportado, pausa = (ms, signal) => esperar(ms, undefined, { signal }) }) {
+    convertir, pausa = (ms, signal) => esperar(ms, undefined, { signal }) }) {
     const total = fotos.length;
     const tandas = Math.ceil(total / TANDA);
     await responder(`Recibí ${total} fotos. Para obtener el resultado esperado, las imágenes deben estar ya recortadas. Enviaré los stickers uno por uno en ${tandas} ${tandas === 1 ? "tanda" : "tandas"}.`);

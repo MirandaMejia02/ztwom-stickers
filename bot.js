@@ -1,3 +1,5 @@
+import { crearAlbumes, enviarAlbum, esParteDeAlbum } from './albumes.js';
+import { enlacePinterest, gifPinterest } from './pinterest.js';
 import { ayudaExtras, crearExtras, leerExtra } from './extras.js';
 import { crearColaMovil, CONTROLES } from './cola-movil.js';
 import { Pedido } from './cola.js';
@@ -23,9 +25,10 @@ import {
 const COMANDO_DESCARGAR = '/descargar';
 const COMANDOS = new Set([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_DESCARGAR]);
 const AYUDA_DESCARGA = 'Pegá un enlace público de TikTok, X, Instagram o Facebook junto a /descargar o respondé al enlace con ese comando. Usá /descargar original para recibir el MP4 como archivo.';
-const AYUDA_DESCARGA_ANDROID = 'Pegá un enlace público a un video de TikTok, X, Instagram o Facebook junto a /descargar (25 MB) o /descargar original (documento de hasta 100 MB). También podés responder al enlace con el comando.';
+const AYUDA_DESCARGA_ANDROID = 'Pegá un enlace público de TikTok, X, Instagram, Facebook o Pinterest junto a /descargar (25 MB) o /descargar original (documento de hasta 100 MB). También podés responder al enlace con el comando.';
 const NOMBRES_DESCARGA_DIRECTA = new Map([['x.com', 'X.mp4'], ['www.instagram.com', 'Instagram.mp4'],
-    ['www.facebook.com', 'Facebook.mp4'], ['fb.watch', 'Facebook.mp4']]);
+    ['www.facebook.com', 'Facebook.mp4'], ['fb.watch', 'Facebook.mp4'],
+    ['pin.it', 'Pinterest.mp4'], ['www.pinterest.com', 'Pinterest.mp4']]);
 const perfilMovil = process.env.ZTWOM_ANDROID_MEDIA === '1';
 const ayudaDescarga = perfilMovil ? AYUDA_DESCARGA_ANDROID : AYUDA_DESCARGA;
 const limitesZip = perfilMovil ? LIMITES_ZIP_ANDROID : LIMITES_ZIP;
@@ -41,8 +44,13 @@ async function espacioDisponible(directorio) {
 }
 
 function contenidoVisible(message) {
-    const contenido = message?.ephemeralMessage?.message ?? message;
-    return contenido?.documentWithCaptionMessage?.message ?? contenido;
+    let contenido = message;
+    for (let i = 0; i < 5; i++) {
+        if (contenido?.viewOnceMessage || contenido?.viewOnceMessageV2 || contenido?.viewOnceMessageV2Extension) return;
+        const interno = contenido?.ephemeralMessage ?? contenido?.documentWithCaptionMessage ?? contenido?.associatedChildMessage;
+        if (!interno) return contenido;
+        contenido = interno.message;
+    }
 }
 
 export function esComandoRecuperableAndroid(msg) {
@@ -54,8 +62,8 @@ export function esComandoRecuperableAndroid(msg) {
     if (extra) return extra.comando === '/gif' || extra.comando === 'fotoConAudio' ||
         (extra.comando === '/audio' && process.env.ZTWOM_WITHOUT_LINKS !== '1');
     const primeraPalabra = texto.trim().split(/\s+/, 1)[0].toLowerCase();
-    if ([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_IMPORTAR, '/ayuda'].includes(primeraPalabra)) return true;
-    return process.env.ZTWOM_WITHOUT_LINKS !== '1' && COMANDOS.has(leerSolicitud(texto).comando);
+    if ([COMANDO_MUDO, COMANDO_CON_SONIDO, COMANDO_IMPORTAR, '/lotesticker', '/ayuda'].includes(primeraPalabra)) return true;
+    return process.env.ZTWOM_WITHOUT_LINKS !== '1' && Boolean(leerSolicitud(texto).comando);
 }
 
 export function crearFiltroEventosAndroid(ahora = Date.now) {
@@ -67,7 +75,9 @@ export function crearFiltroEventosAndroid(ahora = Date.now) {
         if (tipo === 'append') {
             const recibido = baileys.toNumber(msg.messageTimestamp);
             const actual = Math.floor(ahora() / 1000);
-            if (!esComandoRecuperableAndroid(msg) || !Number.isSafeInteger(recibido)
+            const contenido = contenidoVisible(msg.message);
+            const album = esParteDeAlbum(msg, contenido);
+            if ((!album && !esComandoRecuperableAndroid(msg)) || !Number.isSafeInteger(recibido)
                 || recibido < Math.max(inicio, actual - 120) || recibido > actual + 10) return false;
         } else if (tipo !== 'notify') {
             return false;
@@ -86,6 +96,7 @@ function ayudaGrupo(automatico) {
         '*Comandos del bot*',
         ...ayudaExtras,
         ...(perfilMovil ? [
+            '/lotesticker — respondé a tu álbum o a una de sus fotos. Hasta 100 fotos ya recortadas. Pausa de 30 segundos cada 30 stickers.',
             '/pausar — deja tus pedidos en pausa y permite pedir otro.',
             '/seguir — reanuda lo pausado.',
             '/detener — cancela tus pedidos de este chat. El dueño puede controlar toda la fila del chat.',
@@ -100,7 +111,8 @@ function ayudaGrupo(automatico) {
         ...(aceptaEnlaces ? [
             '/descargar — video completo de TikTok, X, Instagram o Facebook.',
             ...(perfilMovil
-                ? ['/descargar original — MP4 como documento de hasta 100 MB.',
+                ? ['Pinterest — foto, GIF o video con /descargar, /descargar original, /sticker, /stickersonido, /gif o /audio mp3 según el contenido.',
+                    '/descargar original — MP4 como documento de hasta 100 MB.',
                     'Con una foto pública de Instagram, /descargar entrega la imagen y /sticker la convierte en sticker fijo.',
                     'Podés usar /stickersonido con esos enlaces. En Android los enlaces esperan un comando.']
                 : ['/descargar original — MP4 como documento para guardar el archivo.',
@@ -119,7 +131,7 @@ function ayudaGrupo(automatico) {
 }
 
 function enlaceMultimedia(texto) {
-    return enlaceTikTok(texto) ?? enlaceX(texto) ?? enlaceInstagram(texto) ?? enlaceFacebook(texto);
+    return enlaceTikTok(texto) ?? enlaceX(texto) ?? enlaceInstagram(texto) ?? enlaceFacebook(texto) ?? (perfilMovil ? enlacePinterest(texto) : null);
 }
 
 function leerSolicitud(texto) {
@@ -127,6 +139,10 @@ function leerSolicitud(texto) {
     const enlacePrimero = enlaceMultimedia(primera);
     if (enlacePrimero && resto.length === 0) return { enlace: enlacePrimero };
     const comando = (enlacePrimero ? resto.shift() : primera).toLowerCase();
+    if (perfilMovil && comando === '/gif' && resto.length === (enlacePrimero ? 0 : 1)) {
+        const pin = enlacePinterest(enlacePrimero?.href ?? resto[0]);
+        if (pin) return { comando, argumentos: [], enlace: pin };
+    }
     if (!COMANDOS.has(comando)) return {};
     if (enlacePrimero) return { comando, argumentos: resto, enlace: enlacePrimero };
 
@@ -212,6 +228,14 @@ async function descargarVideo(msg, archivo, pedido) {
     await guardarVideo(descarga, archivo, signal);
 }
 
+async function descargarImagen(msg, archivo, pedido) {
+    const aviso = 'La imagen supera los 25 MB.';
+    if (Number(msg.message.imageMessage.fileLength) > MAX_VIDEO_BYTES) throw new ErrorDeVideo(aviso);
+    const signal = AbortSignal.any([pedido, AbortSignal.timeout(30_000)]);
+    const descarga = await baileys.downloadMediaMessage(msg, 'stream', { options: { signal } });
+    await guardarVideo(descarga, archivo, signal, { aviso });
+}
+
 async function descargarZipStickers(msg, archivo, pedido) {
     const aviso = avisoZipGrande(limitesZip);
     if (Number(msg.message.documentMessage.fileLength) > limitesZip.bytes) {
@@ -225,11 +249,15 @@ async function descargarZipStickers(msg, archivo, pedido) {
 export function crearProcesador(sock, {
     adminJid, chats, gruposPath, sinAuto = new Set(), descargar = descargarVideo, descargarEnlace = descargarEnlaceVideo,
     bajarAdjunto, enviarConSonido, bajarSticker, obtenerYoutube, descargarZip = descargarZipStickers, prepararTandas = prepararTandasStickers,
+    descargarFoto = descargarImagen, pausaAlbum,
+    convertirFotoAlbum = (ruta, dir, ext, bytes, signal) => convertirStickerImportado(ruta, dir, ext, bytes, { signal }),
     pausarEntreTandas = signal => esperar(PAUSA_ENTRE_TANDAS_MS, undefined, { signal }),
     pausaSubida = () => undefined,
     hayConexion = () => true, espacioLibre = espacioDisponible,
 }) {
     const enlacesRecientes = crearEnlacesRecientes();
+    const albumes = crearAlbumes();
+    let progresoAlbum;
     let loteEnCurso = false;
 
     const progreso = fase => {
@@ -270,6 +298,52 @@ export function crearProcesador(sock, {
         await responder(orden ? 'Tu pedido quedó en espera. Lo voy a procesar cuando termine el actual.'
             : 'Ya hay un pedido en espera. Probá cuando se libere el turno.');
         return Boolean(orden);
+    }
+
+    async function procesarAlbum(msg, chat, fotos, puedeProcesar, pedido) {
+        const { key } = msg;
+        const responder = text => sock.sendMessage(key.remoteJid, { text }, { quoted: msg });
+        if (loteEnCurso) return responder('Ya estoy procesando otro lote. Esperá a que termine.');
+        loteEnCurso = true;
+        const estado = { chat, enviados: 0, total: fotos.length };
+        progresoAlbum = estado;
+        try {
+            await reaccionar(sock, key, '⌛️');
+            progreso('album');
+            const enviados = await enviarAlbum({
+                fotos, pedido, responder, pausa: pausaAlbum, convertir: convertirFotoAlbum, descargar: descargarFoto,
+                comprobar() {
+                    if (!puedeProcesar()) throw new ErrorDeVideo('Se interrumpió el lote.');
+                    const limite = pausaSubida();
+                    if (limite) throw new ErrorDeVideo(avisoSubida(limite));
+                },
+                progreso(n) {
+                    estado.enviados = n;
+                    progreso('enviados ' + n);
+                },
+                enviar: ({ webpBuffer, isAnimated }) => sock.sendMessage(key.remoteJid, { sticker: webpBuffer, isAnimated },
+                    { quoted: msg, mediaUploadTimeoutMs: 30_000 }),
+            });
+            if (!puedeProcesar()) return false;
+            pedido.entregando = true;
+            const omitidas = fotos.length - enviados;
+            await responder(`Lote terminado. Envié ${enviados} de ${fotos.length} stickers.` +
+                (omitidas ? ` Omitidas por error: ${omitidas}.` : ''));
+            await reaccionar(sock, key, enviados ? '✅' : '❌');
+            progreso('listo');
+            return Boolean(enviados);
+        } catch (error) {
+            if (pedido.signal.aborted || !puedeProcesar()) return false;
+            progreso(falloSubida(error) ? 'error de subida' : 'error de album');
+            await reaccionar(sock, key, '❌');
+            const aviso = falloSubida(error) ? avisoSubida(error) : error instanceof ErrorDeVideo ? error.message
+                : 'No pude completar el lote. Revisá la conexión.';
+            await responder((estado.enviados ? `Ya envié ${estado.enviados} stickers. ` : '') + aviso);
+            return false;
+        } finally {
+            progresoAlbum = undefined;
+            loteEnCurso = false;
+        }
     }
 
     async function solicitarImportacion(msg, documento, claveDocumento, idsChat, puedeProcesar) {
@@ -377,9 +451,17 @@ export function crearProcesador(sock, {
         const privado = esChatPrivado(chatId);
         const control = !editada && argumentos.length === 0 && (comando === '/activar' || comando === '/desactivar');
         const privadoMovil = perfilMovil && privado;
-        const extra = leerExtra(texto, enlaceMultimedia, contenido);
-        if (privadoMovil && !extra && !control && !CONTROLES.has(comando) && comando !== '/ayuda' && comando !== COMANDO_IMPORTAR
-            && !COMANDOS.has(comando) && !leerSolicitud(texto).enlace) return;
+        const solicitud = leerSolicitud(texto);
+        const contexto = mensajeConComando?.contextInfo;
+        const citado = contenidoVisible(contexto?.quotedMessage);
+        const enlaceCitado = leerSolicitud(citado?.conversation ?? citado?.extendedTextMessage?.text ?? '').enlace;
+        const gifPin = solicitud.comando === '/gif' ||
+            (perfilMovil && comando === '/gif' && !argumentos.length && enlacePinterest(enlaceCitado?.href));
+        if (gifPin) Object.assign(solicitud, { comando: COMANDO_DESCARGAR, argumentos: [], enlace: solicitud.enlace ?? enlaceCitado });
+        const extra = !gifPin && leerExtra(texto, enlaceMultimedia, contenido);
+        const fotoAlbum = perfilMovil && !editada && esParteDeAlbum(msg, contenido);
+        if (privadoMovil && !fotoAlbum && comando !== '/lotesticker' && !extra && !control && !CONTROLES.has(comando) && comando !== '/ayuda' && comando !== COMANDO_IMPORTAR
+            && !COMANDOS.has(comando) && !solicitud.enlace) return;
         const idsChat = privadoMovil ? await aliasChatPrivado(sock, key, chats, adminJid) : [chatId];
         const estaActivo = () => perfilMovil
             ? [...chats].slice(0, MAX_CHATS_ANDROID).some(id => idsChat.includes(id))
@@ -387,6 +469,24 @@ export function crearProcesador(sock, {
         const puedeProcesar = () => hayConexion() && estaActivo();
         const esAdmin = () => perfilMovil ? key.fromMe === true : esCuenta(sock, key, adminJid);
 
+        if (perfilMovil && !editada && (fotoAlbum || comando === '/lotesticker')) {
+            if ((!esGrupo && !privado) || !puedeProcesar()) return;
+            const chat = idActivo(idsChat);
+            // En un privado ambos participantes comparten el JID del chat, pero no sus álbumes.
+            const autor = key.fromMe ? ['propietario'] : esGrupo ? autores(key) : [chat];
+            if (fotoAlbum) albumes.registrar(msg, contenido, autor, chat);
+            if (comando === '/lotesticker') {
+                let fotos;
+                try {
+                    fotos = albumes.buscar(chat, autor, argumentos.length ? undefined : contexto?.stanzaId);
+                } catch (error) {
+                    if (!(error instanceof ErrorDeVideo)) throw error;
+                    return sock.sendMessage(chatId, { text: error.message }, { quoted: msg });
+                }
+                return despachar(programarMultimedia(msg, idsChat, puedeProcesar,
+                    pedido => procesarAlbum(msg, chat, fotos, puedeProcesar, pedido)));
+            }
+        }
         if (perfilMovil && !editada && !argumentos.length && CONTROLES.has(comando)) {
             if (!puedeProcesar() || (!esGrupo && !privado)) return;
             const n = cola.controlar(comando, idActivo(idsChat), autores(key), key.fromMe === true);
@@ -400,7 +500,6 @@ export function crearProcesador(sock, {
             if (!esGrupo && !privado) return;
             if (perfilMovil ? !estaActivo()
                 : ((esGrupo && !chats.has(chatId)) || ((!esGrupo || key.fromMe) && !await esCuenta(sock, key, adminJid)))) return;
-            const contexto = mensajeConComando?.contextInfo;
             const documento = contenido?.documentMessage ?? contenidoVisible(contexto?.quotedMessage)?.documentMessage;
             const clave = contenido?.documentMessage ? key : {
                 remoteJid: chatId, id: contexto?.stanzaId, participant: contexto?.participant,
@@ -427,6 +526,7 @@ export function crearProcesador(sock, {
             if (perfilMovil && !activar) cola.controlar('/detener', idActivo(idsChat), [], true);
             if (!activar) for (const id of idsChat) {
                 extras.limpiar(id);
+                albumes.limpiar(id);
                 chats.delete(id);
                 enlacesRecientes.olvidar(id);
             }
@@ -472,14 +572,16 @@ export function crearProcesador(sock, {
             const autor = key.fromMe ? 'propietario' : autores(key)[0];
             const chat = idActivo(idsChat);
             const text = extras.inmediato(extra, chat, autor, () => cola.estado(chat));
-            if (text) return sock.sendMessage(chatId, { text }, { quoted: msg });
-            const contexto = mensajeConComando?.contextInfo;
+            if (text) {
+                const detalle = extra.comando === '/estado' && progresoAlbum?.chat === chat
+                    ? ` Lote de fotos: ${progresoAlbum.enviados}/${progresoAlbum.total} stickers enviados.` : '';
+                return sock.sendMessage(chatId, { text: text + detalle }, { quoted: msg });
+            }
             return despachar(programarMultimedia(msg, idsChat, puedeProcesar, pedido => extras.ejecutar({
-                msg, extra, contenido, contexto, citado: contenidoVisible(contexto?.quotedMessage), chat, autor,
+                msg, extra, contenido, contexto, citado, chat, autor,
                 pedido, activo: puedeProcesar, entregando: () => { pedido.entregando = true; },
             })));
         }
-        const solicitud = leerSolicitud(texto);
         if (!solicitud.argumentos && (!solicitud.enlace || editada || mensajeConComando?.caption)) return;
         const comandoPedido = solicitud.comando ?? COMANDO_CON_SONIDO;
         const descargaDirecta = comandoPedido === COMANDO_DESCARGAR;
@@ -492,10 +594,7 @@ export function crearProcesador(sock, {
         if (key.fromMe && !await esAdmin()) return;
 
         const solicitudWhatsApp = editada ? { ...msg, message: contenido } : msg;
-        const contexto = mensajeConComando?.contextInfo;
-        const citado = contenidoVisible(contexto?.quotedMessage);
         const video = descargaDirecta ? undefined : (contenido?.videoMessage ?? citado?.videoMessage);
-        const enlaceCitado = leerSolicitud(citado?.conversation ?? citado?.extendedTextMessage?.text ?? '').enlace;
         const remitente = baileys.jidNormalizedUser(
             key.fromMe ? sock.user?.id : key.participantAlt ?? key.participant ?? (privadoMovil ? chatId : undefined),
         );
@@ -513,11 +612,12 @@ export function crearProcesador(sock, {
             }
             return;
         }
+        const esPin = !video && Boolean(enlacePinterest(enlace?.href));
         const nombreDescargaDirecta = NOMBRES_DESCARGA_DIRECTA.get(enlace?.hostname);
         if ((!video && !enlace) || video?.viewOnce || key.isViewOnce) {
             const ayudaVideo = `Por favor, respondé al video que querés convertir con ${comandoPedido}, o enviá el video con ese comando en el pie.`;
             const enlaceCompatible = perfilMovil
-                ? 'También podés pegar un enlace público de video de TikTok, X, Instagram o Facebook junto al comando o responder al enlace.'
+                ? 'También podés pegar un enlace público de video de TikTok, X, Instagram, Facebook o Pinterest junto al comando o responder al enlace.'
                 : 'También podés pegar un enlace público de video de TikTok, X o Facebook junto al comando o responder al enlace.';
             const text = descargaDirecta ? ayudaDescarga : `${ayudaVideo} ${enlaceCompatible}`;
             await sock.sendMessage(chatId, { text }, { quoted: solicitudWhatsApp });
@@ -588,15 +688,25 @@ export function crearProcesador(sock, {
                     mostrarFase('listo');
                     return false;
                 }
-                if (foto && descargaDirecta) {
+                if (gifPin) {
+                    if (foto && foto.mimetype !== 'image/gif') throw new ErrorDeVideo('Ese pin es una imagen fija. Usá /sticker.');
+                    fase = 'conversion';
+                    mostrarFase(fase);
+                    const url = foto?.url ?? await pedido.etapa(signal => gifPinterest(archivo, temporal, signal));
+                    if (!await entregar()) return false;
+                    fase = 'envio';
+                    mostrarFase(fase);
+                    await sock.sendMessage(chatId, { document: { url }, fileName: 'Pinterest.gif', mimetype: 'image/gif' },
+                        { quoted: solicitudWhatsApp, mediaUploadTimeoutMs: 45_000 });
+                } else if (foto && descargaDirecta) {
                     if (!await entregar()) return false;
                     fase = 'envio de foto';
                     mostrarFase(fase);
                     const { url, mimetype, fileName } = foto;
                     await sock.sendMessage(chatId, {
-                        ...(descargaOriginal ? { document: { url }, fileName } : { image: { url } }),
+                        ...(descargaOriginal || mimetype === 'image/gif' ? { document: { url }, fileName } : { image: { url } }),
                         mimetype,
-                        caption: 'Instagram solo entregó la foto para este enlace.',
+                        ...(esPin ? {} : { caption: 'Instagram solo entregó la foto para este enlace.' }),
                     }, { quoted: solicitudWhatsApp, mediaUploadTimeoutMs: 45_000 });
                 } else if (descargaOriginal) {
                     const [{ size }, libre] = await Promise.all([stat(archivo), espacioLibre(temporal)]);
@@ -630,16 +740,17 @@ export function crearProcesador(sock, {
                     fase = 'conversion';
                     mostrarFase(fase);
                     const medios = await pedido.etapa(async signal => foto
-                        ? await convertirStickerImportado(foto.url, temporal, extname(foto.fileName), await readFile(foto.url), { fijo: true, signal })
-                        : await convertirVideo(archivo, temporal, ajustes.inicio, { ...ajustes.opciones, sinSonido, perfilMovil, signal }));
+                        ? await convertirStickerImportado(foto.url, temporal, extname(foto.fileName), await readFile(foto.url), { fijo: !esPin, signal })
+                        : await convertirVideo(archivo, temporal, ajustes.inicio, { ...ajustes.opciones, sinSonido, admitirAnimacionMuda: esPin, perfilMovil, signal }));
                     if (conversionMovil && !puedeProcesar()) {
                         mostrarFase('listo');
                         return false;
                     }
                     if (!await entregar()) return false;
-                    fase = sinSonido ? 'envio' : 'envio con audio';
+                    const mudo = sinSonido || (esPin && !medios.audioBuffer);
+                    fase = mudo ? 'envio' : 'envio con audio';
                     mostrarFase(fase);
-                    if (sinSonido) {
+                    if (mudo) {
                         await sock.sendMessage(chatId, { sticker: medios.webpBuffer, isAnimated: medios.isAnimated }, {
                             quoted: solicitudWhatsApp,
                             ...(conversionMovil ? { mediaUploadTimeoutMs: 30_000 } : {}),
@@ -701,6 +812,7 @@ export function crearProcesador(sock, {
     procesarComando.cancelarTodo = () => {
         enlacesRecientes.cerrar();
         extras.limpiar();
+        albumes.limpiar();
         cola.cerrar();
     };
     return procesarComando;

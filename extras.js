@@ -163,6 +163,7 @@ export function crearExtras({ sock, reaccionar, avisoSubida, pausaSubida, enlace
                 }
                 else if (url) {
                     const resultado = await etapa(signal => descargarEnlace(url.href, archivo, { signal, sinSonido: false }, signal));
+                    if (resultado?.foto?.mimetype === 'image/gif') throw new ErrorDeVideo('Ese GIF no tiene pista de audio.');
                     if (resultado?.foto) throw new ErrorDeVideo('La publicación solo contiene una foto.');
                 } else throw new ErrorDeVideo(ayudaAudio);
                 progreso('conversion');

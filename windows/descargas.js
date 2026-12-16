@@ -1,4 +1,4 @@
-import { descargarPin, enlacePinterest } from './pinterest.js';
+import { descargarPin, enlacePinterest } from '../pinterest.js';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';

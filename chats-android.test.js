@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, copyFile, mkdtemp, rm, stat, truncate, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdtemp, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -248,7 +248,8 @@ test('Android descarga un enlace público y genera el sticker con su pista de au
     const x = 'https://x.com/ejemplo/status/1234567890123456789';
     await enviar(grupo, tikTok, true, 'suelto');
     assert.equal(solicitudes.length, 0);
-    for (const [indice, enlace] of [tikTok, instagram, x].entries()) {
+    const fuentes = [tikTok, instagram, x, 'https://pin.it/Ejemplo01'];
+    for (const [indice, enlace] of fuentes.entries()) {
         await enviar(grupo, {
             extendedTextMessage: {
                 text: '/descargar',
@@ -260,9 +261,9 @@ test('Android descarga un enlace público y genera el sticker con su pista de au
         await enviar(grupo, `${enlace}\n/stickersonido`, true, `sticker-${indice}`);
     }
     assert.deepEqual(solicitudes.map(({ url, paraEnviar }) => [url, paraEnviar]),
-        [tikTok, instagram, x].flatMap(enlace => [[enlace, true], [enlace, false]]));
+        fuentes.flatMap(enlace => [[enlace, true], [enlace, false]]));
     assert.ok(solicitudes.every(({ original, sinSonido }) => !original && !sinSonido));
-    assert.equal(stickers.length, 3);
+    assert.equal(stickers.length, fuentes.length);
     for (const sticker of stickers) assert.equal(sticker.audioMessage.seconds, 1);
     for (const { destino } of solicitudes) await assert.rejects(access(destino), { code: 'ENOENT' });
 });
@@ -512,4 +513,113 @@ test('la reconexión espacia los cortes y se restablece tras un minuto estable',
     politica.conectado();
     ahora += 61_000;
     assert.equal(politica.siguiente(), 2000);
+});
+
+const citaAlbum = (stanzaId = 'album', text = '/lotesticker') => ({
+    extendedTextMessage: { text, contextInfo: { stanzaId } },
+});
+const fotoLote = messageIndex => ({
+    messageContextInfo: { messageAssociation: { associationType: 1, messageIndex, parentMessageKey: { id: 'album' } } },
+    imageMessage: { mimetype: 'image/jpeg' },
+});
+
+test('Android convierte 39 fotos del chat propio en orden y respeta la pausa antes de la foto 31', async t => {
+    const rutas = [], intervalos = [];
+    const { enviar, respuestas, procesar } = await preparar(t, {
+        chats: new Set([propia]),
+        async descargarFoto(msg, ruta) {
+            rutas.push(ruta);
+            await writeFile(ruta, msg.key.id);
+        },
+        async convertirFotoAlbum(_ruta, _dir, _ext, bytes) { return { webpBuffer: bytes, isAnimated: false }; },
+        async pausaAlbum(ms) { intervalos.push([rutas.length, ms]); },
+    });
+    await enviar(propiaLid, { albumMessage: { expectedImageCount: 39 } }, true, 'album');
+    const fotos = Array.from({ length: 39 }, (_, i) => ({
+        key: { remoteJid: propiaLid, fromMe: true, id: String(i) }, message: fotoLote(i),
+    }));
+    await procesar.lote([...fotos].reverse());
+    assert.equal(rutas.length, 0);
+    await enviar(propia, citaAlbum('4'));
+    assert.match(respuestas.find(r => r.text).text, /39 fotos.*recortadas/);
+    assert.deepEqual(respuestas.filter(r => r.sticker).map(r => r.sticker.toString()), fotos.map(f => f.key.id));
+    assert.equal(intervalos.length, 38);
+    assert.deepEqual(intervalos.filter(([, ms]) => ms !== 2000), [[30, 30000]]);
+    for (const ruta of rutas) await assert.rejects(access(ruta), { code: 'ENOENT' });
+    procesar.cancelarTodo();
+});
+
+test('Android aísla álbumes por autor y chat y olvida la referencia al desactivar', async t => {
+    const { enviar, respuestas, procesar } = await preparar(t, {
+        chats: new Set([contacto, grupo]),
+        async descargarFoto() { assert.fail('No se debe descargar'); },
+    });
+    await enviar(propia, fotoLote(1), true, 'inactivo');
+    await enviar(propia, citaAlbum('inactivo'));
+    assert.equal(respuestas.length, 0);
+    await enviar(contacto, fotoLote(1), false, 'foto');
+    await enviar(contacto, citaAlbum('foto'), true);
+    await enviar(grupo, citaAlbum('foto'), true);
+    await enviar(contacto, '/desactivar');
+    await enviar(contacto, '/activar');
+    await enviar(contacto, citaAlbum('foto'), false);
+    assert.equal(respuestas.filter(r => r.text?.includes('No encontré')).length, 3);
+    assert.ok(respuestas.every(r => !r.sticker && !r.react));
+    procesar.cancelarTodo();
+});
+
+test('Android permite consultar, pausar y cancelar un álbum sin repetir envíos', { timeout: 6000 }, async t => {
+    const espera = Promise.withResolvers();
+    const { enviar, respuestas, procesar } = await preparar(t, {
+        chats: new Set([contacto]),
+        async descargarFoto(msg, ruta) { await writeFile(ruta, msg.key.id); },
+        async convertirFotoAlbum(_ruta, _dir, _ext, bytes) { return { webpBuffer: bytes }; },
+        async pausaAlbum(ms, signal) {
+            espera.resolve();
+            await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+        },
+    });
+    await enviar(contacto, fotoLote(0), false, 'primera');
+    await enviar(contacto, fotoLote(1), false, 'segunda');
+    const pedido = enviar(contacto, citaAlbum(), false);
+    await espera.promise;
+    await enviar(contacto, '/pausar', false);
+    await enviar(contacto, '/estado', false);
+    assert.match(respuestas.at(-1).text, /1\/2 stickers/);
+    await enviar(contacto, '/seguir', false);
+    await siguienteCiclo();
+    await enviar(contacto, '/detener', false);
+    await pedido;
+    assert.deepEqual(respuestas.filter(r => r.sticker).map(r => r.sticker.toString()), ['primera']);
+    assert.ok(respuestas.some(r => r.text?.includes('Reanudé 1')));
+    procesar.cancelarTodo();
+});
+
+test('Android usa el visor público de Pinterest para GIF, sticker animado y descarga original', async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'pin-android-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const ruta = join(dir, 'prueba.gif');
+    await promisify(execFile)(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=64x64:duration=1:rate=10', ruta], { windowsHide: true });
+    const pin = 'https://www.pinterest.com/pin/123456789/';
+    const gif = 'https://i.pinimg.com/originals/ejemplo.gif';
+    const urls = [];
+    t.mock.method(globalThis, 'fetch', async url => {
+        urls.push(String(url));
+        if (String(url) === pin) return new Response('{"__typename":"AuthGateBlocked"}', { headers: { 'Content-Type': 'text/html' } });
+        if (String(url) === gif) return new Response(await readFile(ruta), { headers: { 'Content-Type': 'image/gif' } });
+        assert.equal(String(url), 'https://widgets.pinterest.com/v3/pidgets/pins/info/?pin_ids=123456789');
+        return Response.json({ status: 'success', data: [{ id: '123456789', images: { orig: { url: gif } } }] });
+    });
+    const { enviar, respuestas } = await preparar(t, {
+        chats: new Set([propia]), espacioLibre: async () => 250 * 1024 * 1024,
+    });
+    await enviar(propia, pin);
+    assert.equal(urls.length, 0);
+    await enviar(propia, pin + ' /gif');
+    await enviar(propia, '/descargar original ' + pin);
+    await enviar(propia, { extendedTextMessage: { text: '/gif', contextInfo: { stanzaId: 'id', quotedMessage: { conversation: pin } } } });
+    await enviar(propia, '/stickersonido ' + pin);
+    assert.deepEqual(respuestas.filter(r => r.document).map(r => r.fileName), Array(3).fill('Pinterest.gif'));
+    assert.equal(respuestas.find(r => r.sticker)?.isAnimated, true);
+    assert.equal(urls.length, 12);
 });
